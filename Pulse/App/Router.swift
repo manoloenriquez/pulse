@@ -53,6 +53,8 @@ final class Router {
     var showsActiveWorkout = false
     /// A day requested by a link; the Journal tab consumes it.
     var requestedDay: LocalDay?
+    /// Workout files another app handed over; the Train tab consumes them, after onboarding if need be.
+    var files: [URL] = []
 
     func path(for tab: AppTab) -> [Route] { paths[tab] ?? [] }
     func reset() {
@@ -64,6 +66,12 @@ final class Router {
     }
 
     func push(_ route: Route) { paths[tab, default: []].append(route) }
+
+    func open(file: URL) {
+        sheet = nil
+        tab = .train
+        files.append(file)
+    }
 
     func open(_ link: DeepLink) {
         sheet = nil

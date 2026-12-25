@@ -52,6 +52,8 @@ final class AppServices {
         } else {
             try await database.noteTimeZone(.current, at: now())
         }
+        // A backup or an older version may hold sources whose brand was not recognised yet.
+        try await database.recogniseSources()
         await history.start()
         await refresher.start()
         live.start()

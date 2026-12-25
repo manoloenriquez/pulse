@@ -29,6 +29,8 @@ struct DeviceView: View {
                     if !others.isEmpty { knownDevices }
                     mode
                     if services?.isDemo == true { DemoSensorPicker() }
+                    NavigationLink("Set up a wearable, brand by brand") { WearableGuideView() }
+                        .font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle(alignment: .leading)).accessibilityIdentifier("device.guide")
                     NavigationLink("Connection details for support") { DiagnosticsView() }
                         .font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle(alignment: .leading))
                 }
@@ -137,7 +139,7 @@ struct DeviceView: View {
     private var introduction: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             Text("No sensor connected").font(.title2.weight(.semibold)).foregroundStyle(Palette.textPrimary)
-            Text("Pulse works with any sensor that uses the standard Bluetooth heart rate signal: a WHOOP that broadcasts heart rate, a chest strap, or a watch in broadcast mode. No account is needed.")
+            Text("Pulse works with any sensor that uses the standard Bluetooth heart rate signal: a chest strap, a WHOOP that broadcasts, or a watch in broadcast mode. Rings and Apple Watch reach Pulse in other ways. No account is needed.")
                 .font(.body).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
     }

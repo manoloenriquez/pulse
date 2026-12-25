@@ -60,6 +60,27 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER)"
             CFBundleURLSchemes: [pulse]
+        # Workout files that other apps hand over. iOS copies them into the inbox, and Pulse deletes them after reading.
+        # ZIP files can be picked in Train instead, so that Pulse does not offer itself for every archive.
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Workout file
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.garmin.fit, com.garmin.tcx, com.topografix.gpx]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.garmin.fit
+            UTTypeDescription: FIT workout
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification: { public.filename-extension: [fit] }
+          - UTTypeIdentifier: com.garmin.tcx
+            UTTypeDescription: TCX workout
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification: { public.filename-extension: [tcx] }
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX track
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification: { public.filename-extension: [gpx] }
         NSBluetoothAlwaysUsageDescription: Pulse connects to your heart rate sensor to record heart rate and heartbeat intervals. Recordings stay on this iPhone.
         NSHealthShareUsageDescription: Pulse reads the health data you select to calculate recovery, sleep and training trends on this iPhone. Nothing is uploaded.
         NSHealthUpdateUsageDescription: If you turn on export, Pulse saves workouts you record to Apple Health.

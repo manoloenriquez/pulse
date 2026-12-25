@@ -115,7 +115,7 @@ extension MetricID {
     var requirement: String {
         switch self {
         case .restingHeartRate: "Needs heart rate overnight, or a value from Apple Health."
-        case .hrvRMSSD: "Needs a sensor that sends heartbeat intervals overnight, such as WHOOP or a chest strap."
+        case .hrvRMSSD: "Needs a sensor that sends heartbeat intervals overnight, such as a chest strap or a WHOOP."
         case .hrvSDNN: "Comes from Apple Health when Apple Watch or another device saves it."
         case .hrvMorning: "Take a short morning measurement with a sensor that sends heartbeat intervals."
         case .recovery: "Needs a week of nights with resting heart rate or HRV."

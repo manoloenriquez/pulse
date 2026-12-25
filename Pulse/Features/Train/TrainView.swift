@@ -17,8 +17,11 @@ struct TrainView: View {
     @State private var sheet: Sheet?
     @State private var opensWorkout = false
     @State private var notice: String?
+    @State private var picksFiles = false
+    @State private var files = WorkoutFileImport()
     @Environment(HistoryStore.self) private var history
     @Environment(WorkoutController.self) private var workouts
+    @Environment(HealthController.self) private var health
     @Environment(Router.self) private var router
     @Environment(\.services) private var services
 
@@ -29,6 +32,7 @@ struct TrainView: View {
                     StrainGuide(summary: history.summary(for: history.today))
                     startButton
                 }
+                if health.canAskForMore { MoreHealthData() }
                 if let overview { sections(overview) } else if failed {
                     ErrorState(title: "Your workouts could not be loaded", message: "They are still stored on this iPhone.") { attempt += 1 }
                 } else { LoadingState() }
@@ -41,6 +45,7 @@ struct TrainView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "plus") {
                     Button("Log a past workout", systemImage: "square.and.pencil") { sheet = .log }
+                    Button("Add workout files", systemImage: "square.and.arrow.down") { picksFiles = true }
                     Button("New template", systemImage: "list.bullet.rectangle") { sheet = .newTemplate }
                 }
                 .tint(Palette.textPrimary).accessibilityIdentifier("train.more")
@@ -49,6 +54,11 @@ struct TrainView: View {
         }
         .sheet(item: $sheet, onDismiss: { if opensWorkout { opensWorkout = false; router.showsActiveWorkout = true } }) { content($0) }
         .alert(notice ?? "", isPresented: Binding { notice != nil } set: { if !$0 { notice = nil } }) { Button("OK") {} }
+        .fileImporter(isPresented: $picksFiles, allowedContentTypes: WorkoutFileImport.types, allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { router.files += urls }
+        }
+        .task(id: router.files) { await takeFiles() }
+        .reports(files) { router.paths[.train] = [.workout($0)] }
         .task(id: [history.revision, attempt]) { await load() }
         // A workout that was left behind asks once by itself; after that the banner stays.
         .onChange(of: workouts.needsDecision, initial: true) { _, needsDecision in if needsDecision { router.showsActiveWorkout = true } }
@@ -125,6 +135,16 @@ struct TrainView: View {
             await workouts.start(template: template)
             opensWorkout = true
             sheet = nil
+        }
+    }
+
+    private func takeFiles() async {
+        guard let services, !router.files.isEmpty, !files.isReading else { return }
+        let urls = router.files
+        // Emptying the list restarts this task, so the reading itself must not depend on it.
+        Task {
+            await files.run(urls, services: services)
+            router.files.removeAll(where: urls.contains)
         }
     }
 

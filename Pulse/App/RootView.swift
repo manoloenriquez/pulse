@@ -17,7 +17,7 @@ struct RootView: View {
         .appLock(preferences)
         .alert(model.notice?.title ?? "", isPresented: Binding { model.notice != nil } set: { if !$0 { model.notice = nil } }) { Button("OK") {} } message: { Text(model.notice?.text ?? "") }
         .onOpenURL { url in
-            if let link = DeepLink(url) { router.open(link) }
+            if url.isFileURL { router.open(file: url) } else if let link = DeepLink(url) { router.open(link) }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

@@ -312,3 +312,19 @@ struct EffortPicker: View {
         }
     }
 }
+
+/// Offered once after an update that reads more kinds of data. Apple Health does the asking.
+struct MoreHealthData: View {
+    @Environment(HealthController.self) private var health
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Text("More from Apple Health").font(.headline).foregroundStyle(Palette.textPrimary)
+            Text("Pulse can now read running, cycling, swimming and skiing details of your workouts. Choose which ones to allow.")
+                .font(.subheadline).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+            Button("Choose") { Task { await health.askForMore() } }
+                .font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle(alignment: .leading)).accessibilityIdentifier("train.moreHealth")
+        }
+        .card()
+    }
+}

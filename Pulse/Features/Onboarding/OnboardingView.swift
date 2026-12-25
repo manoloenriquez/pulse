@@ -163,23 +163,23 @@ private struct SourceStep: View {
     @Environment(HealthController.self) private var health
     @Environment(LiveMonitor.self) private var live
     @State private var showsSensor = false
+    @State private var showsGuide = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
                 StepTitle(title: "Where your data comes from", text: "Pick any that apply. You can add more later.")
                 VStack(spacing: 0) {
-                    option("WHOOP", "Live heart rate and heartbeat intervals over Bluetooth, if your band broadcasts them.",
-                           state: sensorState(isWhoop: true), id: "whoop") { showsSensor = true }
-                    Divider().overlay(Palette.hairline)
-                    option("Chest strap or watch", "Any sensor with the standard Bluetooth heart rate signal, such as a Garmin in broadcast mode.",
-                           state: sensorState(isWhoop: false), id: "sensor") { showsSensor = true }
                     if health.status != .unavailable {
-                        Divider().overlay(Palette.hairline)
-                        option("Apple Health", "Sleep, steps, workouts and more from your iPhone and other apps.", state: healthState, id: "health") {
+                        option("Apple Health", "Sleep, workouts and more from Apple Watch, Garmin, WHOOP, Oura and most other wearables.", state: healthState, id: "health") {
                             Task { await health.connect() }
                         }
+                        Divider().overlay(Palette.hairline)
                     }
+                    option("Heart rate sensor", "Live over Bluetooth from a chest strap, a WHOOP or a watch that broadcasts.", state: sensorState, id: "sensor") { showsSensor = true }
+                    Divider().overlay(Palette.hairline)
+                    Button { showsGuide = true } label: { LinkRow(title: "Find your wearable", detail: "What to turn on, brand by brand") }
+                        .buttonStyle(RowButtonStyle()).accessibilityIdentifier("onboarding.guide")
                 }
                 if case .failed(let message) = health.status { Text(message).font(.footnote).foregroundStyle(Palette.caution) }
                 Text("No device? Skip this step. The journal, strength training and sleep you enter yourself work without one.")
@@ -191,6 +191,11 @@ private struct SourceStep: View {
             PrimaryActionButton("Continue", action: next).padding(Space.l).background(Palette.background).accessibilityIdentifier("onboarding.continue")
         }
         .sheet(isPresented: $showsSensor) { DeviceView() }
+        .sheet(isPresented: $showsGuide) {
+            NavigationStack {
+                WearableGuideView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showsGuide = false } } }
+            }
+        }
     }
 
     private func option(_ title: String, _ text: String, state: String?, id: String, action: @escaping () -> Void) -> some View {
@@ -209,8 +214,8 @@ private struct SourceStep: View {
         .buttonStyle(.plain).disabled(state != nil).accessibilityIdentifier("onboarding.source.\(id)")
     }
 
-    private func sensorState(isWhoop: Bool) -> String? {
-        guard let device = live.snapshot.device, (device.kind == .whoop) == isWhoop else { return nil }
+    private var sensorState: String? {
+        guard live.snapshot.device != nil else { return nil }
         switch live.snapshot.connection {
         case .receiving: return "Connected"
         case .connecting, .discoveringServices, .subscribing, .connected: return "Connecting"

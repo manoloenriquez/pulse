@@ -28,6 +28,7 @@ struct SettingsView: View {
                         router.sheet = .device
                     } label: { LabeledContent("Sensor", value: live.snapshot.device?.name ?? "None").foregroundStyle(Palette.textPrimary) }
                     NavigationLink { HealthSettingsView() } label: { LabeledContent("Apple Health", value: healthStatus) }
+                    NavigationLink("Connect your wearable") { WearableGuideView() }.accessibilityIdentifier("settings.guide")
                     NavigationLink("Sources and priority") { SourceSettingsView() }.accessibilityIdentifier("settings.sources")
                     NavigationLink("Export and backup") { DataSettingsView() }.accessibilityIdentifier("settings.data")
                 }

@@ -60,6 +60,13 @@ struct HealthSettingsView: View {
                 } footer: {
                     Text("Apple Health does not tell apps whether reading was allowed. If something is missing here, check Pulse under Apps in the Health app.")
                 }
+                if health.canAskForMore {
+                    Section {
+                        Button("Choose what to add") { Task { await health.askForMore() } }.accessibilityIdentifier("health.askForMore")
+                    } header: { Text("New in this version") } footer: {
+                        Text("Pulse can now read more about your workouts, such as cycling power, swimming strokes and downhill distance. Apple Health asks you which of them to allow.")
+                    }
+                }
                 Section {
                     Toggle("Save workouts to Apple Health", isOn: Binding { preferences.exportsWorkouts } set: { isOn in
                         if isOn { Task { exportDenied = await !health.enableExport() } } else { health.disableExport() }
@@ -90,8 +97,7 @@ struct SourceSettingsView: View {
 
     private static let kinds: [(QuantityKind, String)] = [
         (.heartRate, "Heart rate"), (.restingHeartRate, "Resting heart rate"), (.hrvRMSSD, "HRV (RMSSD)"), (.hrvSDNN, "HRV (SDNN)"),
-        (.respiratoryRate, "Respiratory rate"), (.oxygenSaturation, "Blood oxygen"), (.wristTemperature, "Wrist temperature"),
-        (.steps, "Steps"), (.activeEnergy, "Active energy"), (.bodyMass, "Weight"),
+        (.respiratoryRate, "Respiratory rate"), (.oxygenSaturation, "Blood oxygen"), (.wristTemperature, "Wrist temperature"), (.bodyMass, "Weight"),
     ]
 
     private var sources: [DataSource] {
@@ -114,14 +120,14 @@ struct SourceSettingsView: View {
                 Text("Turn off a source to ignore its data in every calculation. Nothing is deleted.")
             }
             Section {
-                NavigationLink { PriorityEditor(title: "Sleep", kind: nil) } label: { LabeledContent("Sleep", value: history.priority.sleepOrder.map(first) ?? "Automatic") }
+                NavigationLink { PriorityEditor(title: "Sleep", kind: nil) } label: { LabeledContent("Sleep", value: preferred(nil)) }
                 ForEach(Self.kinds, id: \.0) { kind, title in
                     NavigationLink { PriorityEditor(title: title, kind: kind) } label: {
-                        LabeledContent(title, value: history.priority.overrides[kind].map(first) ?? "Automatic")
+                        LabeledContent(title, value: preferred(kind))
                     }
                 }
             } header: { Text("Preferred source") } footer: {
-                Text("When several sources measured the same moment, Pulse uses the first one in the list and never mixes or adds them.")
+                Text("When several sources measured the same moment, Pulse uses the first one in the list and never mixes or adds them. Steps and active energy come from Apple Health as one total, which already counts everything once.")
             }
         }
         .navigationTitle("Sources and priority").navigationBarTitleDisplayMode(.inline)
@@ -129,7 +135,7 @@ struct SourceSettingsView: View {
         .alert("Could not save", isPresented: $failed) { Button("OK") {} }
     }
 
-    private func first(_ order: [SourceKind]) -> String { order.first?.title ?? "Automatic" }
+    private func preferred(_ kind: QuantityKind?) -> String { history.priority.preferred(for: kind)?.first?.title ?? "Automatic" }
 
     private func detail(_ source: DataSource) -> String {
         let last = lastDates[source.id].map { "last data \($0.formatted(.relative(presentation: .named)))" } ?? "no recent readings"
@@ -153,7 +159,7 @@ private struct PriorityEditor: View {
     @State private var order: [SourceKind] = []
     @State private var failed = false
 
-    private var isCustom: Bool { kind.map { history.priority.overrides[$0] != nil } ?? (history.priority.sleepOrder != nil) }
+    private var isCustom: Bool { history.priority.preferred(for: kind) != nil }
 
     var body: some View {
         List {
@@ -178,9 +184,9 @@ private struct PriorityEditor: View {
     }
 
     private func load() {
-        let base = SourcePriority.defaultOrder.filter { $0 != .derived && $0 != .simulated }
-        let chosen = kind.map { history.priority.overrides[$0] ?? [] } ?? history.priority.sleepOrder ?? []
-        order = chosen + base.filter { !chosen.contains($0) }
+        // Only what can matter here: kinds that have recorded something, and those already placed.
+        let used = Set(history.sources.values.map(\.kind)).union(history.priority.preferred(for: kind) ?? []).union([.manual])
+        order = history.priority.order(for: kind).filter { used.contains($0) && $0 != .derived && $0 != .simulated }
     }
 
     private func save(_ value: [SourceKind]?) {
