@@ -7,15 +7,22 @@ extension PulseDatabase {
         try await write([.workouts]) { try $0.save(workout) }
     }
 
+    /// The training history. Each workout appears once, whatever source it came from.
     /// Duplicate visibility is computed at read time so deleting a tracked entry reveals the import.
     public func workouts(in interval: DateInterval) async throws -> [Workout] {
+        try await workouts(in: interval, where: visibleWorkout)
+    }
+
+    /// Workouts that calculations use: the same, without the sources the user has switched off.
+    public func countedWorkouts(in interval: DateInterval) async throws -> [Workout] {
+        try await workouts(in: interval, where: "\(visibleWorkout) AND w.source NOT IN \(disabledSources)")
+    }
+
+    private func workouts(in interval: DateInterval, where condition: String) async throws -> [Workout] {
         try await writer.read { db in
             try db.records(
-                """
-                SELECT w.payload FROM workout w WHERE w.end>? AND w.start<? AND
-                \(visibleWorkout)
-                ORDER BY w.start,w.id
-                """, [ms(interval.start), ms(interval.end)])
+                "SELECT w.payload FROM workout w WHERE w.end>? AND w.start<? AND \(condition) ORDER BY w.start,w.id",
+                [ms(interval.start), ms(interval.end)])
         }
     }
 
@@ -205,11 +212,19 @@ extension Transaction {
     }
 }
 
+/// Several apps can report one workout. An import is hidden behind the workout Pulse tracked itself, and otherwise
+/// behind the longest import from a source that is switched on. The two days only keep the search short.
 private let visibleWorkout = """
     (w.origin!='imported' OR NOT EXISTS (
-                      SELECT 1 FROM workout t WHERE t.origin='tracked' AND t.family=w.family
-                      AND t.end>w.start AND t.start<w.end
-                      AND 10*(min(t.end,w.end)-max(t.start,w.start))>=7*min(t.end-t.start,w.end-w.start)))
+                      SELECT 1 FROM workout t WHERE t.origin IN ('tracked','imported') AND t.family=w.family
+                      AND t.end>w.start AND t.end<w.end+172800000 AND t.start<w.end
+                      AND 10*(min(t.end,w.end)-max(t.start,w.start))>=7*min(t.end-t.start,w.end-w.start)
+                      AND (t.origin='tracked' OR (t.source!=w.source AND
+                        (t.source NOT IN \(disabledSources),t.end-t.start,t.id)>(w.source NOT IN \(disabledSources),w.end-w.start,w.id)))))
+    """
+
+private let disabledSources = """
+    (SELECT j.value FROM settings p, json_each(p.payload,'$.disabled') j WHERE p.key='sourcePriority')
     """
 
 extension PulseDatabase {

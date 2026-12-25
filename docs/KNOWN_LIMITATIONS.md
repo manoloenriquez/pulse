@@ -13,6 +13,8 @@ source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) be
   the band are not available this way.
 - A WHOOP firmware update may stop the broadcast. One public report describes that for 50.44.1.0.
 - One sensor records at a time.
+- One lost heart rate notification looks the same as a late one, so two beats that are one apart can count as
+  neighbours. A test with one lost beat every five minutes changes a night's HRV by less than one percent.
 - A Garmin watch probably sends heart rate without heartbeat intervals, so it gives no HRV over Bluetooth.
 - After a force quit iOS does not restart an app for Bluetooth. You have to open Pulse again.
 
@@ -26,6 +28,8 @@ source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) be
   you confirm it. Sleep stages come only from sources that measured them.
 - Without a measured maximum heart rate, zones rest on an age formula that is often off by ten beats.
 - Calories come only from Apple Health.
+- With limited storage of detailed readings, an old day that is calculated again, for example after a profile change,
+  gets its stress from heart rate alone.
 - Habit insights show what tends to occur together. They cannot show causes.
 
 ## Workouts
@@ -34,6 +38,8 @@ source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) be
 - Treadmill and indoor distance is what you enter. Pulse does not estimate it from motion.
 - Distance and pace come from the iPhone's GPS, not from the watch or band.
 - The exercise library has no videos.
+- When two apps report the same workout, Pulse shows the longer record. It recognises them only if both name the same
+  kind of activity.
 
 ## Apple Health
 

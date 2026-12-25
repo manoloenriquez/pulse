@@ -16,23 +16,25 @@ extension PulseDatabase {
         }
     }
 
-    /// Nil keeps all raw data. Keep the entire cutoff minute and any run crossing the cutoff.
-    public func applyRetention(rawHeartRateDays: Int?, rawRRDays: Int?, now: Date = Date()) async throws {
+    /// Deletes raw readings that are older than the limits, and stores `keeping` in the same step.
+    ///
+    /// Nil keeps all raw data. The minute and the run that cross the limit are kept whole.
+    ///
+    /// Marks no day for recalculation. Nothing new is known about those days, and their scores were calculated
+    /// from more than what is left.
+    public func applyRetention(
+        rawHeartRateDays: Int?, rawRRDays: Int?, keeping: [QuantitySample] = [], now: Date = Date()
+    ) async throws {
+        func cutoff(_ days: Int) throws -> Int64 {
+            guard (0...3_650_000).contains(days) else { throw StoreError.invalidData }
+            return ms(now.addingTimeInterval(-Double(days) * 86400))
+        }
+        let heartRate = try rawHeartRateDays.map { try cutoff($0) / 60000 * 60000 }, intervals = try rawRRDays.map(cutoff)
         try await write([.samples]) { tx in
-            if let days = rawHeartRateDays {
-                guard (0...3_650_000).contains(days) else { throw StoreError.invalidData }
-                let cutoff = ms(now.addingTimeInterval(-Double(days) * 86400)) / 60000 * 60000
-                try tx.markRows(
-                    "SELECT DISTINCT timestamp/60000*60000,timestamp/60000*60000 FROM heart_rate WHERE timestamp<?", [cutoff]
-                )
-                try tx.db.execute(sql: "DELETE FROM heart_rate WHERE timestamp<?", arguments: [cutoff])
-            }
-            if let days = rawRRDays {
-                guard (0...3_650_000).contains(days) else { throw StoreError.invalidData }
-                let cutoff = ms(now.addingTimeInterval(-Double(days) * 86400))
-                try tx.markRows("SELECT start,end FROM rr_run WHERE end<?", [cutoff])
-                try tx.db.execute(sql: "DELETE FROM rr_run WHERE end<?", arguments: [cutoff])
-            }
+            try tx.quantities(keeping)
+            if let heartRate { try tx.db.execute(sql: "DELETE FROM heart_rate WHERE timestamp<?", arguments: [heartRate]) }
+            if let intervals { try tx.db.execute(sql: "DELETE FROM rr_run WHERE end<?", arguments: [intervals]) }
+            tx.days = []
         }
     }
 

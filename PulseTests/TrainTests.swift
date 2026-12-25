@@ -32,8 +32,8 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
     }
 
     /// A fresh object graph over the same file, as after a relaunch.
-    func controller(_ events: [WorkoutLocationEvent] = []) throws -> WorkoutController {
-        let preferences = Preferences(defaults: try #require(UserDefaults(suiteName: "train-tests-\(UUID().uuidString)")))
+    func controller(_ events: [WorkoutLocationEvent] = [], preferences: Preferences? = nil) throws -> WorkoutController {
+        let preferences = try preferences ?? Preferences(defaults: try #require(UserDefaults(suiteName: "train-tests-\(UUID().uuidString)")))
         return WorkoutController(database: database, live: LiveMonitor(provider: SimulatedWearableProvider(scenario: .steady, seed: 3)),
                                  history: HistoryStore(database: database, now: { [clock] in clock.now }),
                                  health: HealthController(database: database, preferences: preferences, isDemo: true),
@@ -161,6 +161,30 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
         #expect(planned.reps == 6)
         #expect(!planned.isCompleted)
         try await next.discard()
+    }
+
+    @Test func `the Lock Screen shows only the kind and the time unless values are allowed`() async throws {
+        let harness = try Harness()
+        let preferences = Preferences(defaults: try #require(UserDefaults(suiteName: "train-tests-\(UUID().uuidString)")))
+        let controller = try harness.controller(harness.points(21, from: harness.clock.now).map(WorkoutLocationEvent.point), preferences: preferences)
+        await controller.start(.outdoorRun, title: "Clinic and back")
+        harness.clock.now.addTimeInterval(100)
+        #expect(await eventually { (controller.session?.track.distance ?? 0) > 250 })
+        let session = try #require(controller.session)
+        #expect(controller.activityState(at: harness.clock.now).detail == nil)
+        #expect(controller.lockScreenTitle(session) == ActivityType.outdoorRun.title)
+        preferences.showsHealthOnLockScreen = true
+        #expect(controller.activityState(at: harness.clock.now).detail != nil)
+        #expect(controller.lockScreenTitle(session) == "Clinic and back")
+        try await controller.discard()
+    }
+
+    @Test func `the training guide never guesses what is left`() {
+        let load = TrainingLoad(acute: 40, chronic: 40, targetLower: 40.2, targetUpper: 60)
+        #expect(load.guide(strain: nil) == "Today's guide is a strain of 40 to 60")
+        #expect(load.guide(strain: 10) == "About 31 more strain reaches today's guide")
+        #expect(load.guide(strain: 50) == "You have reached today's guide")
+        #expect(load.guide(strain: 61).hasPrefix("You are past"))
     }
 
     @Test func `the rest alert names nothing unless values are allowed`() {

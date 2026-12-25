@@ -21,8 +21,11 @@ public extension PulseDatabase {
         let timeline = try await timeZoneTimeline()
         let last = timeline.day(for: now) - days
         guard let first = try await firstRecordedDay(), first <= last else { return }
+        // What a day still waiting for its calculation would yield is not known yet. The next time is soon enough.
+        guard try await !dirtyDays().contains(where: { $0.day <= last + 1 }) else { return }
         var kept: [QuantitySample] = []
-        for summary in try await summaries(in: DayRange(first, last)) {
+        // One day more: a night that began before the limit belongs to the morning after it.
+        for summary in try await summaries(in: DayRange(first, last + 1)) {
             try Task.checkCancellation()
             let interval = timeline.interval(for: summary.day)
             let moment = summary.sleep.value?.wakeTime ?? interval.start.addingTimeInterval(interval.duration / 4)
@@ -36,8 +39,7 @@ public extension PulseDatabase {
             }
         }
         try Task.checkCancellation()
-        if !kept.isEmpty { try await upsert(quantities: kept) }
-        try await applyRetention(rawHeartRateDays: days, rawRRDays: days, now: now)
+        try await applyRetention(rawHeartRateDays: days, rawRRDays: days, keeping: kept, now: now)
     }
 
     /// The same input always gives the same ID, so running twice replaces instead of duplicating.

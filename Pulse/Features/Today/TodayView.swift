@@ -460,7 +460,7 @@ private struct TrainingSection: View {
             }
         }
         .task(id: "\(day)-\(history.revision)") {
-            let week = (try? await services?.database.workouts(in: history.timeline.interval(for: DayRange(day.startOfWeek, day)))) ?? []
+            let week = (try? await services?.database.countedWorkouts(in: history.timeline.interval(for: DayRange(day.startOfWeek, day)))) ?? []
             trainedDays = Set(week.map { history.timeline.day(for: $0.start) }).count
             workouts = week.filter { history.timeline.day(for: $0.start) == day }.sorted { $0.start < $1.start }
         }
@@ -468,9 +468,16 @@ private struct TrainingSection: View {
 
     private var target: String? {
         guard isToday, let summary = history.summary(for: day), let load = summary.load.value else { return nil }
-        let strain = summary.strain.value?.score ?? 0
-        if strain > load.targetUpper { return "You are past today's guide. Easy movement is enough." }
-        if strain >= load.targetLower { return "You have reached today's guide" }
-        return "About \(Int((load.targetLower - strain).rounded(.up))) more strain reaches today's guide"
+        return load.guide(strain: summary.strain.value?.score)
+    }
+}
+
+nonisolated extension TrainingLoad {
+    /// Without a measured strain nobody knows what is left, so only the range is named.
+    func guide(strain: Double?) -> String {
+        guard let strain else { return "Today's guide is a strain of \(Int(targetLower.rounded())) to \(Int(targetUpper.rounded()))" }
+        if strain > targetUpper { return "You are past today's guide. Easy movement is enough." }
+        if strain >= targetLower { return "You have reached today's guide" }
+        return "About \(Int((targetLower - strain).rounded(.up))) more strain reaches today's guide"
     }
 }

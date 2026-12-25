@@ -18,7 +18,8 @@ short-circuits before the availability check and never creates a store. There is
   A lock protects the one-shot Objective-C completion, which has no Sendable annotation.
 - `AppModel.becameActive` calls `sync()`. This finishes interrupted imports and retries protected
   data after unlock. `stop()` tears down the graph. `disconnect()` also turns off background
-  delivery and leaves local data intact. The user can change access in the Health app.
+  delivery and saving workouts, and leaves local data intact. Connecting again never sends workouts
+  without a new decision. The user can change access in the Health app.
 - `HealthSyncEngine.sync(budget:progress:)` serializes passes. Calls arriving during a pass share
   one following pass. Progress is a fraction of types processed in the current pass. `SyncReport`
   counts non-Pulse additions read per type, including updates and cumulative change signals.
@@ -76,7 +77,8 @@ without a new workout change are not discovered automatically.
 Call `await health.export(workout)` after saving the finished workout and route locally.
 The engine re-reads the saved record and skips imports, simulated sources, unknown nonmanual
 sources, in-flight exports and previously exported workouts. Sharing must be authorized.
-The builder adds positive measured active energy and a route only with their respective
+Only positions inside the workout's times are sent. `stop()` waits for a running export, and a finished one is noted
+even then, so no workout is written twice. The builder adds positive measured active energy and a route only with their respective
 permissions. A stable sync identifier and version protect retries, including a crash before
 the local exported UUID was saved. A locked export retries on activation while the controller
 is alive. After termination, submitting the same saved workout again is safe.

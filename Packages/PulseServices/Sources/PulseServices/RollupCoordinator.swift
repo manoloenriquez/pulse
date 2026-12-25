@@ -53,6 +53,15 @@ public actor RollupCoordinator {
         let today = timeline.day(for: moment)
         var dirty = try await database.dirtyDays().filter { $0.day <= today }
 
+        // A day that was last calculated while it was still going on. Nothing marks it when it simply ends.
+        var hasUnfinishedDay = false
+        if let last = try await database.lastSummary(before: today), last.computedAt < timeline.interval(for: last.day).end - 1,
+           !dirty.contains(where: { $0.day == last.day && !$0.isDependent }) {
+            dirty = dirty.filter { $0.day != last.day } + [DirtyDay(day: last.day, generation: 1)]
+            dirty.sort { $0.day < $1.day }
+            hasUnfinishedDay = true
+        }
+
         // Union of [d, d + lookback], clipped to today. Iterating ordinals keeps them ascending.
         var days: [LocalDay] = []
         for entry in dirty {
@@ -61,7 +70,7 @@ public actor RollupCoordinator {
             if first <= last { days += DayRange(first, last).days }
         }
         // On disk before the first day is done. If the app is closed halfway, the rest is still known.
-        if days.count > dirty.count {
+        if hasUnfinishedDay || days.count > dirty.count {
             try await database.markDependent(days)
             dirty = try await database.dirtyDays().filter { $0.day <= today }
         }
@@ -100,7 +109,7 @@ public actor RollupCoordinator {
                   priority: SourcePriority, sources: [SourceID: DataSource]) async throws -> DayInputs {
         let interval = timeline.interval(for: day)
         let sessions = try await database.sleepSessions(endingIn: interval, priority: priority)
-        let main = sessions.filter { !$0.isNap }.max { ($0.asleepDuration ?? 0, $0.interval.duration) < ($1.asleepDuration ?? 0, $1.interval.duration) }
+        let main = sessions.mainNight
 
         var inputs = DayInputs(day: day, interval: interval, asOf: day == today ? min(moment, interval.end) : interval.end,
                                timeZone: timeline.timeZone(at: interval.start.addingTimeInterval(interval.duration / 2)), profile: profile)
@@ -125,7 +134,7 @@ public actor RollupCoordinator {
             }
         }
 
-        inputs.workouts = try await database.workouts(in: interval)
+        inputs.workouts = try await database.countedWorkouts(in: interval)
         for workout in inputs.workouts where workout.activity == .strength {
             inputs.sets += try await database.sets(for: workout.id)
         }
@@ -144,7 +153,7 @@ public actor RollupCoordinator {
         inputs.morningHRV = try await database.resolvedDaily(kind: .hrvRMSSD, in: interval, priority: priority, context: .morning)
         // Hours with sustained walking or running. Ordinary pottering stays in.
         inputs.activeIntervals = try await database.quantities(kind: .steps, in: interval)
-            .filter { $0.value / max($0.end.timeIntervalSince($0.start) / 3600, 0.05) >= 2_500 }
+            .filter { !priority.disabled.contains($0.sourceID) && $0.value / max($0.end.timeIntervalSince($0.start) / 3600, 0.05) >= 2_500 }
             .map { DateInterval(start: $0.start, end: $0.end) }
         return inputs
     }

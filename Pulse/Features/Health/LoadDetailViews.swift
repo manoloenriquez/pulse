@@ -52,7 +52,7 @@ struct StrainDetailView: View {
             MethodSection(metric: .strain, provenance: strain.provenance)
         }
         .task(id: "\(day)-\(history.revision)") {
-            workouts = (try? await services?.database.workouts(in: history.timeline.interval(for: day))) ?? []
+            workouts = (try? await services?.database.countedWorkouts(in: history.timeline.interval(for: day))) ?? []
         }
     }
 

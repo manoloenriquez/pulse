@@ -54,13 +54,15 @@ PulseWidgets.appex ── reads a small snapshot file in the App Group, never th
     sensor data. It batches beats and heart rate, closes gaps, and marks days dirty.
 12. **Retention** deletes raw heart rate and beat intervals only. Minute averages, sleep, workouts and
     journal answers stay. Nightly HRV depends on raw intervals, so `trimRawData` saves each night's
-    result as a derived value first.
+    result as a derived value in the same step. Trimming marks no day for recalculation, waits for
+    pending ones, and ends when the object graph is replaced.
 13. **Coaching order.** `CoachingEngine` returns rule-based suggestions with their evidence. The app
     re-ranks them by the user's goals and never changes what a rule says.
 
 14. **A running workout** is saved as one JSON record after every change and every 15 seconds, and restored on launch.
     After a long absence the user decides whether it ended. Saving it announces no change, because no other screen
-    shows it.
+    shows it. Finishing stores the workout, sets and route and removes the session in one transaction. While an
+    earlier session waits for that decision, no other workout can start.
 15. **Importing a workout again** keeps the title, notes, effort and activity the user set; times and measurements
     follow the source.
 
@@ -89,7 +91,8 @@ Extensions on `PulseDatabase`, all `async throws`:
 - Quantities: `upsert(quantities:)`, `replaceQuantities(kind:source:in:with:)` (half-open range, atomic), `quantities(kind:in:)`, `resolvedDaily(kind:in:priority:)`
 - Sleep: `importSleep(segments:deleting:)` (stores raw segments by external ID, rebuilds affected
   sessions, never overrides user-edited ones), `upsert(sleep:)`, `sleepIntervals(overlapping:)`, `sleepSessions(in:)`, `sleepSessions(endingIn:)`, `deleteSleep(id:)`
-- Workouts: `save(workout:)`, `workouts(in:)`, `workout(id:)`, `deleteWorkout(id:)`,
+- Workouts: `save(workout:)`, `save(workout:sets:route:endsActiveSession:)` (all or nothing), `workouts(in:)` (each
+  workout once), `countedWorkouts(in:)` (without disabled sources, for calculations), `workout(id:)`, `deleteWorkout(id:)`,
   `save(sets:for:)`, `sets(for:)`, `sets(exerciseID:limit:)`, `route(for:)`, `append(route:to:)`
 - Strength: `exercises()`, `save(exercise:)`, `templates()`, `save(template:)`, `deleteTemplate(id:)`
 - Journal: `questions()`, `save(question:)`, `deleteQuestion(id:)`, `answers(for:)`, `answers(in:)`,
@@ -98,15 +101,17 @@ Extensions on `PulseDatabase`, all `async throws`:
   `commit(summary:generation:) -> Bool` (saves, and clears the dirty mark only if the generation is
   unchanged), `markDirty(from:)`. Every write of measured data marks its day dirty **in the same
   transaction**. Because baselines, debt and load look back, the coordinator recomputes from the
-  earliest dirty day forward (bounded at 60 days ahead)
+  earliest dirty day forward (bounded at 60 days ahead). Those dependent days are stored with generation 0
+  before the work starts, so an interrupted recalculation continues at the next launch. A day last calculated
+  before it was over is finished the next time
 - Sync: `checkpoint(_ key:) -> Data?`, `setCheckpoint(_:data:)`, `commitImport(_ batch: ImportBatch)`
   (samples + deletions + anchor in one transaction)
 - Gaps: `insert(gap:)`, `gaps(in:)`
 - Settings: `setting<T: Codable>(_ key: SettingKey<T>) -> T`, `setSetting(_:_:)`
 - Active workout: `saveActiveSession(_ data: Data?)`, `activeSession() -> Data?`
 - Time zones: `recordTimeZone(_:at:)`, `timeZoneTimeline()`
-- Maintenance: `deleteEverything()`, `storageUsage()`, `applyRetention(rawHeartRateDays:rawRRDays:)`,
-  `backup(to:)`, `restore(from:)` (validates integrity and schema before swapping), `exportCSV(to:)`, `exportJSON(to:)`
+- Maintenance: `deleteEverything()`, `storageUsage()`, `applyRetention(rawHeartRateDays:rawRRDays:keeping:)`,
+  `backup(to:)`, `restore(from:)` (validates, prepares a staged copy, then replaces everything in one step; refuses demo backups), `exportCSV(to:)`, `exportJSON(to:)`
 
 ### PulseMetrics
 

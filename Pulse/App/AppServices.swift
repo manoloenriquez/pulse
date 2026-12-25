@@ -68,8 +68,9 @@ final class AppServices {
         let previous = trimming
         previous?.cancel()
         guard let days, !isStopped else { return }
-        let task = Task { [database, now = now()] in
+        let task = Task { [database, coordinator, now = now()] in
             _ = await previous?.result
+            try await coordinator.refresh()
             try Task.checkCancellation()
             try await database.trimRawData(olderThan: days, now: now)
         }

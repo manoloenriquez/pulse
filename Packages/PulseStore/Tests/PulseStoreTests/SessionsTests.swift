@@ -222,3 +222,24 @@ private func segment(
     try await db.markExported(workout.id, as: "health")
     #expect(try await db.workout(id: workout.id) == nil)
 }
+
+/// Two watches report one run. It counts once, from the longer record, and a source that is off never hides another.
+@Test func oneWorkoutFromTwoImportsCountsOnce() async throws {
+    let db = try PulseDatabase.inMemory()
+    func run(_ source: String, _ start: Double, _ length: Double) -> Workout {
+        Workout(
+            activity: .outdoorRun, start: epoch.addingTimeInterval(start), end: epoch.addingTimeInterval(start + length),
+            timeZoneIdentifier: "UTC", origin: .imported, sourceID: SourceID(source), externalID: "\(source)\(start)")
+    }
+    let garmin = run("garmin", 0, 3600), watch = run("watch", 30, 3500), later = run("watch", 9000, 1000)
+    try await db.commitImport(.init(key: "workouts", anchor: Data(), workouts: [garmin, watch, later]))
+    let day = DateInterval(start: epoch.addingTimeInterval(-100), duration: 86_400)
+    #expect(try await db.workouts(in: day) == [garmin, later])
+    #expect(try await db.countedWorkouts(in: day) == [garmin, later])
+    try await db.setSetting(.sourcePriority, SourcePriority(disabled: [SourceID("garmin")]))
+    #expect(try await db.workouts(in: day) == [watch, later])
+    #expect(try await db.countedWorkouts(in: day) == [watch, later])
+    try await db.setSetting(.sourcePriority, SourcePriority(disabled: [SourceID("watch")]))
+    #expect(try await db.workouts(in: day) == [garmin, later], "Switching a source off deletes nothing")
+    #expect(try await db.countedWorkouts(in: day) == [garmin])
+}

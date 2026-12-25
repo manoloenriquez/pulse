@@ -12,6 +12,7 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
         var heartRate: Int?
         var zone: Int?
         /// Preformatted secondary value, for example "3.42 km" or "Set 4 of 12, Bench Press".
+        /// `nil` as well when the user hides values on the Lock Screen.
         var detail: String?
         var restStartedAt: Date?
         var restEndsAt: Date?

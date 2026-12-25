@@ -103,7 +103,7 @@ nonisolated struct ReportData: Sendable {
         data.hrv = TrendsMath.primaryHRV(data.values)
         data.sleep = sleepSummary(summaries.filter { range.contains($0.day) }.compactMap(\.sleep.value))
 
-        let workouts = try await database.workouts(in: timeline.interval(for: range))
+        let workouts = try await database.countedWorkouts(in: timeline.interval(for: range))
             .filter { range.contains(timeline.day(for: $0.start)) }
         data.workoutCount = workouts.count
         data.workoutMinutes = workouts.reduce(0) { $0 + $1.activeDuration / 60 }

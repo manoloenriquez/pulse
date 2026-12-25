@@ -46,7 +46,7 @@ struct SettingsView: View {
                     Toggle("Lock Pulse", isOn: $preferences.isAppLockEnabled).accessibilityIdentifier("settings.lock")
                     Toggle("Show values on the Lock Screen", isOn: $preferences.showsHealthOnLockScreen)
                 } header: { Text("Privacy") } footer: {
-                    Text("The lock uses Face ID, Touch ID or your passcode. Without values on the Lock Screen, widgets there show no numbers while your iPhone is locked.")
+                    Text("The lock uses Face ID, Touch ID or your passcode. Without values on the Lock Screen, widgets there show no numbers while your iPhone is locked, and a running workout shows only its kind and the time.")
                 }
                 Section {
                     Toggle("Demo", isOn: Binding { preferences.isDemo } set: { isOn in
@@ -70,7 +70,10 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .onChange(of: preferences.showsHealthOnLockScreen) { model.publishWidgets() }
+            .onChange(of: preferences.showsHealthOnLockScreen) {
+                model.publishWidgets()
+                model.services?.workouts.refreshLockScreen()
+            }
             .alert("Delete all data?", isPresented: $confirmsDeletion) {
                 Button("Delete everything", role: .destructive) { Task { await deleteAll() } }
                 Button("Cancel", role: .cancel) {}

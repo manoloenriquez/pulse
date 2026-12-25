@@ -181,9 +181,8 @@ nonisolated struct TrainOverview: Sendable {
 
         let week = today.startOfWeek
         let sets = try await database.sets(in: timeline.interval(for: DayRange(week - 7, week + 6)))
-        let zone = timeline.timeZone(at: now)
-        let current = StrengthMath.weeklyVolume(sets: sets, exercises: exercises, weekOf: week, timeZone: zone)
-        let last = StrengthMath.weeklyVolume(sets: sets, exercises: exercises, weekOf: week - 7, timeZone: zone)
+        let current = StrengthMath.weeklyVolume(sets: sets, exercises: exercises, weekOf: week, timeline: timeline)
+        let last = StrengthMath.weeklyVolume(sets: sets, exercises: exercises, weekOf: week - 7, timeline: timeline)
         result.muscles = MuscleGroup.allCases.compactMap { group in
             let sets = current[group]?.sets ?? 0, before = last[group]?.sets ?? 0
             return sets + before > 0 ? Muscle(group: group, sets: sets, lastWeek: before) : nil

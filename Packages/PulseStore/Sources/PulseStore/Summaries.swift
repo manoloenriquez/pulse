@@ -7,6 +7,11 @@ public struct DirtyDay: Sendable, Hashable {
     public let generation: Int64
     /// The day's own measurements are unchanged. It only has to follow an earlier day.
     public var isDependent: Bool { generation == 0 }
+
+    public init(day: LocalDay, generation: Int64) {
+        self.day = day
+        self.generation = generation
+    }
 }
 
 extension PulseDatabase {
@@ -41,6 +46,12 @@ extension PulseDatabase {
             try $0.records(
                 "SELECT payload FROM daily_summary WHERE day BETWEEN ? AND ? ORDER BY day",
                 [range.first.ordinal, range.last.ordinal])
+        }
+    }
+
+    public func lastSummary(before day: LocalDay) async throws -> DailySummary? {
+        try await writer.read {
+            try $0.records("SELECT payload FROM daily_summary WHERE day<? ORDER BY day DESC LIMIT 1", [day.ordinal]).first
         }
     }
 

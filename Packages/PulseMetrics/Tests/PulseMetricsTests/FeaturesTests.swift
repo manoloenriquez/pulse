@@ -82,7 +82,7 @@ private func exerciseSet(_ workout: UUID, _ offset: Int, _ kg: Double, _ reps: I
     let sets = [warmup, set, planned]
     #expect(StrengthMath.volume(sets: sets) == 250)
     let row = Exercise(id: "row", name: "Row", primaryMuscles: [.back], secondaryMuscles: [.biceps], equipment: .cable)
-    let weekly = StrengthMath.weeklyVolume(sets: sets, exercises: [row], weekOf: day, timeZone: .gmt)
+    let weekly = StrengthMath.weeklyVolume(sets: sets, exercises: [row], weekOf: day, timeline: TimeZoneTimeline(timeZone: .gmt))
     #expect(weekly[.back]?.sets == 1 && weekly[.biceps]?.sets == 0.5)
     #expect(weekly[.back]?.volume == 250 && weekly[.biceps]?.volume == 125)
 }
@@ -172,4 +172,27 @@ private func exerciseSet(_ workout: UUID, _ offset: Int, _ kg: Double, _ reps: I
         _ = try JSONEncoder().encode(row)
         history.append(row)
     }
+}
+
+@Test func setsStayInTheWeekTheyWereDoneIn() throws {
+    let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo")), monday = try #require(LocalDay("2026-06-08"))
+    let done = monday.start(in: tokyo).addingTimeInterval(8 * 3600)
+    let timeline = TimeZoneTimeline(changes: [
+        .init(from: .distantPast, timeZoneIdentifier: "Asia/Tokyo"),
+        .init(from: done.addingTimeInterval(86_400), timeZoneIdentifier: "America/Los_Angeles"),
+    ])
+    let exercise = Exercise(id: "bench", name: "Bench", primaryMuscles: [.chest], equipment: .barbell)
+    let set = ExerciseSet(workoutID: UUID(), exerciseID: "bench", exerciseOrder: 0, setOrder: 0, reps: 5, weightKilograms: 80, completedAt: done)
+    #expect(StrengthMath.weeklyVolume(sets: [set], exercises: [exercise], weekOf: monday, timeline: timeline)[.chest]?.sets == 1)
+    #expect(StrengthMath.weeklyVolume(sets: [set], exercises: [exercise], weekOf: monday - 7, timeline: timeline).isEmpty)
+}
+
+@Test func theNightWithMeasuredSleepIsTheMainOne() {
+    let start = Date(timeIntervalSince1970: 1_780_000_000)
+    let bed = SleepSession(start: start, end: start.addingTimeInterval(5 * 3600), origin: .imported, sourceID: SourceID("a"), timeZoneIdentifier: "GMT")
+    let end = start.addingTimeInterval(10 * 3600)
+    let slept = SleepSession(start: end.addingTimeInterval(-4 * 3600), end: end, origin: .imported, sourceID: SourceID("b"), timeZoneIdentifier: "GMT",
+                             stages: [.init(stage: .core, start: end.addingTimeInterval(-4 * 3600), end: end)])
+    #expect([bed, slept].mainNight?.id == slept.id)
+    #expect([bed].mainNight?.id == bed.id)
 }

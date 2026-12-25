@@ -57,12 +57,13 @@ public enum StrengthMath {
         sets.lazy.filter(working).reduce(0) { $0 + load($1) }
     }
 
+    /// A set belongs to the week it was in where it was done, also after travelling on.
     public static func weeklyVolume(sets: [ExerciseSet], exercises: [Exercise], weekOf day: LocalDay,
-                                    timeZone: TimeZone) -> [MuscleGroup: MuscleVolume] {
+                                    timeline: TimeZoneTimeline) -> [MuscleGroup: MuscleVolume] {
         let catalog = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         var totals = [MuscleGroup: MuscleVolume]()
         for set in sets where working(set) {
-            guard let date = set.completedAt, LocalDay(date, in: timeZone).startOfWeek == day.startOfWeek,
+            guard let date = set.completedAt, timeline.day(for: date).startOfWeek == day.startOfWeek,
                   let exercise = catalog[set.exerciseID] else { continue }
             let primary = Set(exercise.primaryMuscles)
             for muscle in primary.union(exercise.secondaryMuscles) {

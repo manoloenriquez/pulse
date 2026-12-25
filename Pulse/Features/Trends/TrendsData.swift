@@ -37,7 +37,7 @@ nonisolated struct TrendsData: Sendable {
         data.loads = TrendsMath.loads(data.values[.trainingLoad] ?? [:], in: range)
 
         let interval = timeline.interval(for: range)
-        let workouts = try await database.workouts(in: interval)
+        let workouts = try await database.countedWorkouts(in: interval)
         let days = workouts.map { timeline.day(for: $0.start) }.filter(range.contains)
         data.workoutCount = days.count
         data.workoutsPerWeek = TrendsMath.countsPerWeek(days, in: range)

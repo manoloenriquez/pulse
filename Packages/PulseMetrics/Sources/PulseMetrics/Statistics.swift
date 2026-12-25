@@ -28,10 +28,16 @@ extension DayInputs {
         }
     }
     var main: SleepSession? {
-        completedSleep.filter { !$0.isNap && ($0.asleepDuration ?? 0) > 0 }
-            .max { ($0.asleepDuration ?? 0, $0.interval.duration) < ($1.asleepDuration ?? 0, $1.interval.duration) }
+        completedSleep.filter { ($0.asleepDuration ?? 0) > 0 }.mainNight
     }
     var naps: [SleepSession] { completedSleep.filter { $0.isNap && ($0.asleepDuration ?? 0) > 0 } }
+}
+
+extension Sequence<SleepSession> {
+    /// The night that counts: the one with the most measured sleep. Time in bed only decides between equals.
+    public var mainNight: SleepSession? {
+        filter { !$0.isNap }.max { ($0.asleepDuration ?? 0, $0.interval.duration) < ($1.asleepDuration ?? 0, $1.interval.duration) }
+    }
 }
 
 public enum Statistics {

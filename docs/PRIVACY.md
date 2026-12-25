@@ -38,7 +38,9 @@ not the file; the file is protected by iOS.
 
 ## On screen
 
-Widgets on the Lock Screen and notifications show no health values unless you turn that on. The app switcher
+Widgets on the Lock Screen and notifications show no health values unless you turn that on. A running workout then
+shows its kind and the time, without distance, exercises or the name you gave it, and the alert after a rest names
+neither exercise nor load. The app switcher
 shows a cover while the lock is on. Siri answers questions about your scores only when the iPhone is unlocked.
 
 ## Logs
@@ -50,7 +52,10 @@ identifiers. You see the full text before you share it.
 ## Deleting
 
 Settings, Delete all data, removes every record, clears preferences and widget data, and overwrites the freed
-database pages. Apple Health and files you exported are not touched. Deleting the app removes everything too.
+database pages. The demo is removed too. If the app is closed in the middle, the next launch completes it. Apple Health and files you exported are not touched. Deleting the app removes everything too.
+
+Shortening a recorded workout removes the positions outside its new times. That is how you cut your front door out
+of a route. Forgetting a sensor can also delete everything it recorded.
 
 ## For developers
 

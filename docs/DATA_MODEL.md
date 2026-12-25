@@ -49,7 +49,7 @@ Instants are signed UTC Unix milliseconds, including dates in Codable JSON. Days
 
 Retention uses elapsed 24-hour periods. Nil disables pruning for that stream. Heart rate keeps the entire cutoff minute. R-R keeps any run touching the cutoff. Minute rollups and derived rows survive. After pruning, raw IDs and beat-level detail are unavailable for historical deletion or reconstruction.
 
-Backup uses SQLite's backup API, closes the temporary copy in rollback-journal mode and publishes it by rename. Restore accepts the current schema only, checks the ledger, schema definitions, integrity and foreign keys in a pinned snapshot and uses SQLite's transactional backup under a writer barrier. Reset deletes user data, reseeds the catalogs, vacuums and truncates WAL. Separately exported files and system backups are outside the database.
+Backup uses SQLite's backup API, closes the temporary copy in rollback-journal mode and publishes it by rename. Restore accepts the current schema only, checks the ledger, schema definitions, integrity and foreign keys in a pinned snapshot and refuses backups made in the demo. The copy is staged and its sync checkpoints removed first; the last step is SQLite's transactional backup under a writer barrier. Reset deletes user data, reseeds the catalogs, vacuums and truncates WAL. Separately exported files and system backups are outside the database.
 
 Exports use one read snapshot. JSON streams an object keyed by entity with arrays of records. CSV writes one UTF-8 file per entity with CRLF, quoted strings, escaped quotes and spreadsheet formula protection. Dates use ISO 8601 UTC, binary fields use base64, and structured CSV cells contain JSON. Keep backups and exports private.
 
@@ -170,7 +170,7 @@ public final class PulseDatabase: Sendable {
     public func setCheckpoint(_ key: String, data: Data?) async throws
     public func commitImport(_ batch: ImportBatch) async throws
     public func storageUsage() async throws -> Int64
-    public func applyRetention(rawHeartRateDays: Int?, rawRRDays: Int?, now: Date = Date()) async throws
+    public func applyRetention(rawHeartRateDays: Int?, rawRRDays: Int?, keeping: [QuantitySample] = [], now: Date = Date()) async throws
     public func deleteEverything() async throws
     public func backup(to target: URL) async throws
     public func restore(from file: URL) async throws

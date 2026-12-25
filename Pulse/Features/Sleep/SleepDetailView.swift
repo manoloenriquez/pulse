@@ -17,7 +17,7 @@ struct SleepDetailView: View {
         _trendMetric = State(initialValue: focus == .sleep || focus == .napMinutes ? .sleepDuration : focus)
     }
 
-    private var main: SleepSession? { sessions.filter { !$0.isNap }.max { $0.interval.duration < $1.interval.duration } }
+    private var main: SleepSession? { sessions.mainNight }
     private var naps: [SleepSession] { sessions.filter(\.isNap) }
 
     var body: some View {

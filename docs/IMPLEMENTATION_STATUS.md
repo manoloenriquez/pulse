@@ -35,4 +35,5 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 - [x] UI test flows: onboarding, navigation, links, details, workouts, strength, journal, settings, sensor problems, deletion
 - [~] Accessibility: automated audit, largest text sizes, light and dark, Reduce Motion in code. No session with VoiceOver on an iPhone
 - [~] Performance: launch, scrolling, idle CPU and memory in the simulator. No battery measurement
-- [ ] Independent review and fixes
+- [~] Independent review by a second model. First round: 24 distinct findings, 23 fixed, 1 answered with a measurement
+  (a single lost beat notification, see KNOWN_LIMITATIONS.md)

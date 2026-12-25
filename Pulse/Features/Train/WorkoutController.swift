@@ -177,9 +177,9 @@ final class WorkoutController {
         watchRest()
         let state = activityState(at: now)
         if isResuming {
-            activityController.resume(title: new.displayTitle, symbolName: new.activity.symbolName, state: state, at: now)
+            activityController.resume(title: lockScreenTitle(new), symbolName: new.activity.symbolName, state: state, at: now)
         } else {
-            activityController.start(title: new.displayTitle, symbolName: new.activity.symbolName, state: state, at: now)
+            activityController.start(title: lockScreenTitle(new), symbolName: new.activity.symbolName, state: state, at: now)
         }
         await persist()
         // Not awaited: the answer comes from another process and only decides whether a hint is shown.
@@ -490,14 +490,27 @@ final class WorkoutController {
 
     // MARK: - Lock Screen
 
-    private func activityState(at date: Date) -> WorkoutActivityAttributes.ContentState {
+    /// Follows a change of the privacy setting at once. A title is fixed once shown, so a different one needs a new activity.
+    func refreshLockScreen() {
+        guard let session else { return }
+        activityController.resume(title: lockScreenTitle(session), symbolName: session.activity.symbolName, state: activityState(at: now), at: now)
+    }
+
+    /// A name the user chose is as private as the values.
+    func lockScreenTitle(_ session: WorkoutSession) -> String {
+        preferences.showsHealthOnLockScreen ? session.displayTitle : session.activity.title
+    }
+
+    func activityState(at date: Date) -> WorkoutActivityAttributes.ContentState {
         guard let session else { return .init(timerStart: date) }
         var state = WorkoutActivityAttributes.ContentState(timerStart: session.timerStart, pausedElapsed: session.isPaused ? session.activeTime(at: date) : nil)
         if preferences.showsHealthOnLockScreen, let reading = lastReading, date.timeIntervalSince(reading.date) < WorkoutLiveActivityController.freshness {
             state.heartRate = Int(reading.bpm.rounded())
             state.zone = zones?.zone(for: reading.bpm)
         }
-        if session.activity == .strength {
+        if !preferences.showsHealthOnLockScreen {
+            // Only the clock and the rest countdown.
+        } else if session.activity == .strength {
             let log = session.strength
             if let id = log.nextSetID, let item = log.item(containing: id) {
                 state.detail = "Set \(log.completedSetCount + 1) of \(log.setCount), \(reference.name(item.exerciseID))"
