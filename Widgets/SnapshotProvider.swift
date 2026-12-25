@@ -25,7 +25,7 @@ struct SnapshotProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
         let snapshot = WidgetSnapshotStore.read() ?? .empty
         let now = Date()
-        let midnight = Calendar.current.startOfDay(for: now.addingTimeInterval(86_400 + 3600))
+        let midnight = Calendar.current.nextDate(after: now, matching: DateComponents(hour: 0), matchingPolicy: .nextTime) ?? now.addingTimeInterval(86_400)
         completion(Timeline(entries: [.init(date: now, snapshot: snapshot), .init(date: midnight, snapshot: snapshot)],
                             policy: .after(midnight.addingTimeInterval(1800))))
     }

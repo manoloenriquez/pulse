@@ -16,7 +16,7 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var preferences = preferences
         NavigationStack {
-            Form {
+            PulseForm {
                 Section("You") {
                     NavigationLink("Profile and units") { ProfileSettingsView() }.accessibilityIdentifier("settings.profile")
                     NavigationLink("Goals and sleep") { GoalSettingsView() }
@@ -68,7 +68,6 @@ struct SettingsView: View {
                     } footer: { Text("Removes everything Pulse has stored on this iPhone. Apple Health is not changed.") }
                 }
             }
-            .scrollContentBackground(.hidden).screenBackground()
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onChange(of: preferences.showsHealthOnLockScreen) { model.publishWidgets() }
@@ -110,8 +109,7 @@ struct ProfileEditing<Content: View>: View {
 
     var body: some View {
         let binding = Binding { draft ?? history.profile } set: { draft = $0 }
-        Form { content(binding) }
-            .scrollContentBackground(.hidden).screenBackground()
+        PulseForm { content(binding) }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             // Waits for a pause in typing, because every save recalculates the open days.
@@ -160,9 +158,9 @@ struct ProfileFields: View {
         }
         if showsUnits {
             Section("Units") {
-                Picker("Distance and temperature", selection: $profile.units) {
-                    Text("Kilometers, Celsius").tag(UnitSystem.metric)
-                    Text("Miles, Fahrenheit").tag(UnitSystem.imperial)
+                Picker("Distance", selection: $profile.units) {
+                    Text("Kilometers").tag(UnitSystem.metric)
+                    Text("Miles").tag(UnitSystem.imperial)
                 }
                 Picker("Weights", selection: $profile.weightUnit) {
                     Text("Kilograms").tag(WeightUnit.kilograms)

@@ -67,7 +67,6 @@ extension EnvironmentValues {
 struct MainTabs: View {
     @Environment(Router.self) private var router
     @Environment(WorkoutController.self) private var workouts
-    @Environment(\.services) private var services
 
     var body: some View {
         @Bindable var router = router
@@ -75,10 +74,9 @@ struct MainTabs: View {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.symbol, value: tab) {
                     NavigationStack(path: Binding(get: { router.path(for: tab) }, set: { router.paths[tab] = $0 })) {
-                        root(tab)
-                            .safeAreaInset(edge: .top, spacing: 0) { if services?.isDemo == true { DemoBanner() } }
+                        root(tab).modifier(DemoLabel())
                             .safeAreaInset(edge: .bottom, spacing: 0) { WorkoutBanner() }
-                            .navigationDestination(for: Route.self) { destination($0) }
+                            .navigationDestination(for: Route.self) { destination($0).modifier(DemoLabel()) }
                     }
                 }
             }
@@ -122,6 +120,13 @@ struct MainTabs: View {
     }
 }
 
+private struct DemoLabel: ViewModifier {
+    @Environment(\.services) private var services
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) { if services?.isDemo == true { DemoBanner() } }
+    }
+}
+
 /// Always visible on the main screens while the demo runs, so sample data is never mistaken for a measurement.
 private struct DemoBanner: View {
     @Environment(AppModel.self) private var model
@@ -135,7 +140,7 @@ private struct DemoBanner: View {
                 .contentShape(.rect).accessibilityLabel("Leave demo")
         }
         .padding(.horizontal, Space.l)
-        .background(Palette.surface)
+        .background(Palette.background, ignoresSafeAreaEdges: [])
         .accessibilityIdentifier("demo.banner")
         .confirmationDialog("Leave the demo?", isPresented: $isLeaving, titleVisibility: .visible) {
             Button("Use my own data") { Task { await model.setDemo(false) } }

@@ -5,9 +5,10 @@ short-circuits before the availability check and never creates a store. There is
 
 ## Connecting and syncing
 
-- Call `HealthController.connect()` from the user's Connect action. This is the only authorization
-  prompt. It requests the supported read types, workout routes, workout distance statistics and
-  permission to save workouts, routes and active energy. Export also needs the separate preference.
+- Call `HealthController.connect()` from the user's Connect action. It asks to read the supported
+  types, workout routes and workout distance statistics. It never asks to write.
+- Call `enableExport()` when the user turns on workout export. Only then does Pulse ask to save
+  workouts, routes and active energy, so nobody grants write access they did not ask for.
 - Bind to `status`, `lastSync`, `lastReport`, `emptyMessage` and `exportError`. Show `emptyMessage`
   when present. HealthKit keeps read decisions private. A successful request can return no readable
   samples. An empty incremental page after a previous import is normal.

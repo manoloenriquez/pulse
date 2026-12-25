@@ -58,6 +58,19 @@ struct ContributionBar: View {
 
     private var points: Int { Int(contribution.points.rounded()) }
 
+    /// The measured value next to its normal range says more than a sentence repeating the sign.
+    private var detail: String {
+        switch contribution.metric {
+        case .sleep where contribution.value <= 1: return "\(Int((contribution.value * 100).rounded()))% of the sleep you needed"
+        case .sleepConsistency: return "\(Int(contribution.value.rounded()))% regular over 14 nights"
+        default:
+            guard let baseline = contribution.baseline else { return contribution.explanation }
+            let value = formatter.format(contribution.value, for: contribution.metric).joined
+            let lower = formatter.format(baseline.lower, for: contribution.metric).value, upper = formatter.format(baseline.upper, for: contribution.metric).value
+            return "\(value), your normal is \(lower)–\(upper)"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(alignment: .firstTextBaseline) {
@@ -81,7 +94,7 @@ struct ContributionBar: View {
             }
             .frame(height: 14)
             .accessibilityHidden(true)
-            Text(contribution.explanation).font(.footnote).foregroundStyle(Palette.textSecondary)
+            Text(detail).font(.footnote).foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

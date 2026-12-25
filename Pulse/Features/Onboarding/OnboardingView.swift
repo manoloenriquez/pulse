@@ -26,7 +26,7 @@ struct OnboardingView: View {
                 case .profile:
                     form("About you", "This makes your heart rate zones and strain fit you. Leave out what you like.") { ProfileFields(profile: profile) }
                 case .goals:
-                    form("What matters to you", "Shapes how Pulse words its suggestions. It never changes your scores.") { GoalFields(profile: profile) }
+                    form("What matters to you", "Decides which suggestions and metrics come first on Today. It never changes your scores.") { GoalFields(profile: profile) }
                 case .sleep:
                     form("Your nights", "Pulse uses this to suggest a bedtime.") { SleepGoalFields(profile: profile) }
                 case .ready: ReadyStep { Task { await finish() } }
@@ -71,11 +71,11 @@ struct OnboardingView: View {
     }
 
     private func form(_ title: String, _ text: String, @ViewBuilder content: () -> some View) -> some View {
-        Form {
+        PulseForm {
             Section {} header: { StepTitle(title: title, text: text).textCase(nil).listRowInsets(.init()) }
             content()
         }
-        .scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private func go(_ target: Step) {
@@ -85,9 +85,20 @@ struct OnboardingView: View {
     private func next() { if let target = Step(rawValue: step.rawValue + 1) { go(target) } }
     private func back() { if let target = Step(rawValue: step.rawValue - 1) { go(target) } }
 
+    /// Starting set of metrics on Today: the ones that go with the goals, then the usual ones.
+    static func pinned(for goals: Set<FitnessGoal>) -> [MetricID] {
+        var metrics: [MetricID] = []
+        if goals.contains(.sleepBetter) { metrics += [.sleepDuration, .sleepDebt] }
+        if goals.contains(.manageStress) { metrics += [.stress] }
+        if goals.contains(.buildFitness) { metrics += [.vo2Max] }
+        if goals.contains(.buildStrength) { metrics += [.workoutMinutes] }
+        return metrics + Preferences.defaultPinned.filter { !metrics.contains($0) }
+    }
+
     private func finish() async {
         if let draft {
             do { try await history.save(profile: draft) } catch { failed = true }
+            model.preferences.pinnedMetrics = Self.pinned(for: draft.goals)
         }
         model.finishOnboarding()
     }

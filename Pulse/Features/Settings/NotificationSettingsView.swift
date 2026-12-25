@@ -11,7 +11,7 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         @Bindable var preferences = preferences
-        Form {
+        PulseForm {
             if isDenied {
                 Section {
                     Text("Notifications for Pulse are turned off in Settings.").foregroundStyle(Palette.textPrimary)
@@ -39,7 +39,6 @@ struct NotificationSettingsView: View {
                 Toggle("Show health values", isOn: $preferences.notifications.showsHealthValues)
             } footer: { Text("When off, notifications contain no numbers, so nobody can read them on your Lock Screen.") }
         }
-        .scrollContentBackground(.hidden).screenBackground()
         .navigationTitle("Notifications").navigationBarTitleDisplayMode(.inline)
         .task(id: scenePhase) {
             isDenied = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied

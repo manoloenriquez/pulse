@@ -69,7 +69,7 @@ struct TodayView: View {
         case .contributors: ContributorsSection(day: day)
         case .vitals: PinnedSection(day: day, link: chosenDay)
         case .timeline: DayTimelineSection(day: day)
-        case .training: TrainingSection(day: day)
+        case .training: TrainingSection(day: day, isSecondary: needsSetup)
         case .journal: JournalTodaySection(day: day)
         }
     }
@@ -243,7 +243,7 @@ private struct SetupSection: View {
             PrimaryActionButton("Connect a heart rate sensor") { router.sheet = .device }
             HStack(spacing: Space.m) {
                 if health.status == .off {
-                    Button("Use Apple Health") { Task { await health.connect() } }.buttonStyle(SecondaryButtonStyle())
+                    Button("Apple Health") { Task { await health.connect() } }.buttonStyle(SecondaryButtonStyle())
                 }
                 Button("Add last night") { router.sheet = .logSleep(history.today) }.buttonStyle(SecondaryButtonStyle())
             }
@@ -420,11 +420,13 @@ private struct DayTimelineSection: View {
 
 private struct TrainingSection: View {
     let day: LocalDay
+    let isSecondary: Bool
     @Environment(HistoryStore.self) private var history
     @Environment(Router.self) private var router
     @Environment(WorkoutController.self) private var controller
     @Environment(\.services) private var services
     @State private var workouts: [Workout] = []
+    @State private var trainedDays = 0
 
     private var isToday: Bool { day == history.today }
 
@@ -440,15 +442,27 @@ private struct TrainingSection: View {
                         }
                     }
                     if isToday, !controller.isActive {
-                        PrimaryActionButton("Start a workout") { router.sheet = .startWorkout }
-                            .padding(.top, Space.s).accessibilityIdentifier("today.startWorkout")
+                        // The setup card already holds the primary action of an empty screen.
+                        Group {
+                            if isSecondary {
+                                Button("Start a workout") { router.sheet = .startWorkout }.buttonStyle(SecondaryButtonStyle())
+                            } else {
+                                PrimaryActionButton("Start a workout") { router.sheet = .startWorkout }
+                            }
+                        }
+                        .padding(.top, Space.s).accessibilityIdentifier("today.startWorkout")
+                    }
+                    if isToday, history.profile.weeklyTrainingDays > 0 {
+                        Text("\(trainedDays) of \(history.profile.weeklyTrainingDays) training days this week")
+                            .font(.footnote).foregroundStyle(Palette.textSecondary)
                     }
                 }
             }
         }
         .task(id: "\(day)-\(history.revision)") {
-            let found = (try? await services?.database.workouts(in: history.timeline.interval(for: day))) ?? []
-            workouts = found.sorted { $0.start < $1.start }
+            let week = (try? await services?.database.workouts(in: history.timeline.interval(for: DayRange(day.startOfWeek, day)))) ?? []
+            trainedDays = Set(week.map { history.timeline.day(for: $0.start) }).count
+            workouts = week.filter { history.timeline.day(for: $0.start) == day }.sorted { $0.start < $1.start }
         }
     }
 

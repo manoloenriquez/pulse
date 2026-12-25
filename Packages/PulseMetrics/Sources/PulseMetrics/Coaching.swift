@@ -24,6 +24,12 @@ public struct Recommendation: Sendable, Hashable, Identifiable {
 }
 
 public enum CoachingEngine {
+    /// "2h 15m"
+    private static func spoken(_ minutes: Double) -> String {
+        let total = Int(minutes.rounded()), hours = total / 60, rest = total % 60
+        return hours == 0 ? "\(rest)m" : rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"
+    }
+
     public static func recommendations(today: DailySummary, history: [DailySummary], profile: UserProfile,
                                        asOf: Date, timeZone: TimeZone = .gmt, wakeTime: Date? = nil) -> [Recommendation] {
         let prior = history.filter { $0.day < today.day }
@@ -107,7 +113,7 @@ public enum CoachingEngine {
         if let debt = today.sleep.value?.debtMinutes, debt.isFinite, debt >= 60, debt <= 20160 {
             let trace = evidence(.sleepDebt, "Your recent sleep fell short of your goal.", value: debt)
             add(.sleepDebt, 80, "Allow more time for sleep",
-                "Your estimated sleep debt is \(Int(debt.rounded())) minutes. Try making room for an earlier night.",
+                "Your estimated sleep debt is \(spoken(debt)). Try making room for an earlier night.",
                 "Your recorded sleep debt is at least an hour.", [trace])
         }
 
@@ -122,12 +128,12 @@ public enum CoachingEngine {
                bed >= asOf {
                 let clock = Int(SleepModel.clockMinutes(bed, zone: timeZone))
                 let time = String(format: "%02d:%02d", clock / 60, clock % 60)
-                var trace = [evidence(.sleepDuration, "Your sleep goal is \(Int(profile.sleepGoalMinutes)) minutes.",
+                var trace = [evidence(.sleepDuration, "Your sleep goal is \(spoken(profile.sleepGoalMinutes)).",
                                       value: sleep.asleepMinutes),
                              evidence(.sleepDebt, "Recent shortfalls can add time.", value: sleep.debtMinutes)]
                 if let strain = today.strain.value { trace.append(evidence(.strain, "Today's effort can add time.", value: strain.score)) }
                 add(.bedtime, 72, "Plan your bedtime", "Aim for bed around \(time) for your chosen wake time.",
-                    "You need about \(Int(need.rounded())) minutes of sleep plus a buffer for time awake.", trace)
+                    "You need about \(spoken(need)) of sleep plus a buffer for time awake.", trace)
             }
         }
         let gap: Double?

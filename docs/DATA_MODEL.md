@@ -170,7 +170,7 @@ public final class PulseDatabase: Sendable {
     public func setCheckpoint(_ key: String, data: Data?) async throws
     public func commitImport(_ batch: ImportBatch) async throws
     public func storageUsage() async throws -> Int64
-    public func applyRetention(rawHeartRateDays: Int?, rawRRDays: Int?) async throws
+    public func applyRetention(rawHeartRateDays: Int?, rawRRDays: Int?, now: Date = Date()) async throws
     public func deleteEverything() async throws
     public func backup(to target: URL) async throws
     public func restore(from file: URL) async throws

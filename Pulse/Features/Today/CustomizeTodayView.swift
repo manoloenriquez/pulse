@@ -16,6 +16,7 @@ struct CustomizeTodayView: View {
         @Bindable var preferences = preferences
         NavigationStack {
             List {
+                Group {
                 Section {
                     Toggle("Compact scores", isOn: $preferences.isTodayCompact)
                 } footer: { Text("Shows recovery as a line instead of the large gauge.") }
@@ -56,6 +57,8 @@ struct CustomizeTodayView: View {
                         }
                     }
                 }
+                }
+                .listRowBackground(Palette.surface)
             }
             .scrollContentBackground(.hidden).screenBackground()
             .navigationTitle("Arrange Today").navigationBarTitleDisplayMode(.inline)

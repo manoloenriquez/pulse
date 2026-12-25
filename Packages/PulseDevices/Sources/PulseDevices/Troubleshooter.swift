@@ -34,7 +34,7 @@ public enum Troubleshooter {
         case .connecting, .discoveringServices, .subscribing, .connected:
             return []
         case .userDisconnected:
-            return [step("reconnect", "Connect again", "You disconnected this sensor. PULSE will not reconnect until you ask.", .reconnect)]
+            return [step("reconnect", "Connect again", "You disconnected this sensor. Pulse will not reconnect until you ask.", .reconnect)]
         case .unsupported:
             return isWhoop ? [closeWhoopApp, whoopBroadcast, reconnect] : [notAHeartRateSensor, startBroadcast, scanAgain]
         case .disconnected(.deviceNotFound):
@@ -70,14 +70,14 @@ public enum Troubleshooter {
 
     private static let bluetoothRestarting = step(
         "bluetoothUnavailable", "Wait a moment",
-        "Bluetooth is restarting or not available on this device. PULSE continues when it is back.")
+        "Bluetooth is restarting or not available on this device. Pulse continues when it is back.")
     private static let turnOnBluetooth = step(
         "turnOnBluetooth", "Turn on Bluetooth",
-        "Use Settings or Control Center. PULSE reconnects by itself.")
+        "Use Settings or Control Center. Pulse reconnects by itself.")
     private static let allowPrompt = step(
-        "allowPrompt", "Allow Bluetooth", "PULSE needs it to reach your heart rate sensor.")
+        "allowPrompt", "Allow Bluetooth", "Pulse needs it to reach your heart rate sensor.")
     private static let allowInSettings = step(
-        "allowInSettings", "Allow Bluetooth for PULSE", "Bluetooth access is off. You can turn it on in Settings.", .openSettings)
+        "allowInSettings", "Allow Bluetooth for Pulse", "Bluetooth access is off. You can turn it on in Settings.", .openSettings)
     private static let wearSensor = step(
         "wearSensor", "Put the sensor on",
         "Wear it snugly and make sure it is charged. Many sensors send nothing until they are worn.")
@@ -95,7 +95,7 @@ public enum Troubleshooter {
     private static let replaceBattery = step(
         "replaceBattery", "Check the sensor's battery", "Charge it, or replace its coin cell.")
     private static let reconnect = step(
-        "reconnect", "Reconnect", "Start a fresh connection from PULSE.", .reconnect)
+        "reconnect", "Reconnect", "Start a fresh connection from Pulse.", .reconnect)
     private static let scanAgain = step(
         "scanAgain", "Search again", "Look for another heart rate sensor nearby.", .scan)
     private static let notAHeartRateSensor = step(
@@ -113,5 +113,5 @@ public enum Troubleshooter {
         "If your app offers this setting for the band, turn it on.")
     private static let whoopStorage = step(
         "whoopStorage", "What to expect from WHOOP",
-        "WHOOP may restrict access to data stored on the band. PULSE uses only the live heart rate it broadcasts. If the band broadcasts nothing, PULSE cannot record from it.")
+        "WHOOP may restrict access to data stored on the band. Pulse uses only the live heart rate it broadcasts. If the band broadcasts nothing, Pulse cannot record from it.")
 }

@@ -180,7 +180,7 @@ struct SimulatedPeripheral: Sendable {
         case .readDetails:
             guard isLinked else { return }
             let details: [(DeviceInformationField, String)] = [
-                (.manufacturer, "PULSE Simulator"), (.model, scenario.rawValue), (.firmwareRevision, "1.0\0"),
+                (.manufacturer, "Pulse Simulator"), (.model, scenario.rawValue), (.firmwareRevision, "1.0\0"),
             ]
             for (field, text) in details {
                 schedule(.event(.information(id, field, Data(text.utf8))), at: time + 0.2)

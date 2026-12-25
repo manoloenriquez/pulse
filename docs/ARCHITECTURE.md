@@ -1,6 +1,6 @@
 # Architecture
 
-PULSE is a local-first iOS 18+ app. There is no server, no account and no network request in the
+Pulse is a local-first iOS 18+ app. There is no server, no account and no network request in the
 app. All domain logic lives in Swift packages that build and test on macOS with `swift test`; the
 app target holds SwiftUI, and only the code that needs iOS-only frameworks.
 
@@ -30,7 +30,7 @@ PulseWidgets.appex ── reads a small snapshot file in the App Group, never th
    whose value came from the same source as the day being scored.
 4. **HealthKit cumulative totals** (steps, energy, distance, exercise time) come from
    `HKStatisticsCollectionQuery` hourly sums, because HealthKit already de-duplicates overlapping
-   iPhone/Watch/Garmin samples. Summing raw samples would double count. PULSE's own writes are excluded.
+   iPhone/Watch/Garmin samples. Summing raw samples would double count. Pulse's own writes are excluded.
    Because HealthKit reports deletions only as UUIDs, any deletion of a cumulative type re-queries
    the whole imported window and *replaces* that range, empty hours included.
 5. **High-frequency storage.** Heart rate is one row per sample, unique on `(source, timestamp,
@@ -41,7 +41,7 @@ PulseWidgets.appex ── reads a small snapshot file in the App Group, never th
    reason. Nothing defaults to zero.
 7. **Demo mode is a different database file and a different service graph.** `AppEnvironment` is
    built once per mode. The demo graph has no HealthKit adapter at all, so it cannot write to it.
-8. **WHOOP uses the standard Heart Rate Service only.** See DEVICE_COMPATIBILITY.md. PULSE does not
+8. **WHOOP uses the standard Heart Rate Service only.** See DEVICE_COMPATIBILITY.md. Pulse does not
    speak WHOOP's proprietary protocol, present credentials, or change firmware.
 9. **Isolation.** Packages are `nonisolated` by default. The app target defaults to `MainActor`.
    Database access goes through GRDB's `DatabasePool` async API; heavy computation runs in
@@ -49,6 +49,14 @@ PulseWidgets.appex ── reads a small snapshot file in the App Group, never th
    CoreBluetooth queue.
 10. **File protection** is `completeUntilFirstUserAuthentication`, the strongest class that still
     allows recording while the phone is locked.
+
+11. **Location of new raw data.** `RecordingService` (PulseServices) is the only writer of live
+    sensor data. It batches beats and heart rate, closes gaps, and marks days dirty.
+12. **Retention** deletes raw heart rate and beat intervals only. Minute averages, sleep, workouts and
+    journal answers stay. Nightly HRV depends on raw intervals, so `trimRawData` saves each night's
+    result as a derived value first.
+13. **Coaching order.** `CoachingEngine` returns rule-based suggestions with their evidence. The app
+    re-ranks them by the user's goals and never changes what a rule says.
 
 ## Package API contracts
 

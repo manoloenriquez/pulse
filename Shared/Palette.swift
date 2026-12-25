@@ -34,7 +34,8 @@ enum Palette {
     ]
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
+        // SwiftUI resolves colours on its render thread, so this closure must not belong to the main actor.
+        Color(uiColor: UIColor { @Sendable traits in
             UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
         })
     }

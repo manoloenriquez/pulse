@@ -125,7 +125,7 @@ public struct DiagnosticsReport: Hashable, Sendable, Codable {
     public var text: String {
         func number(_ value: Double?) -> String { value.map { "\($0) s" } ?? "none" }
         var lines = [
-            "PULSE connection report",
+            "Pulse connection report",
             "Created: \(generatedAt.formatted(.iso8601))",
             "Contains no heart rate values, names, serial numbers or Bluetooth identifiers.",
             "",

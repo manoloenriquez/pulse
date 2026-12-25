@@ -44,7 +44,7 @@ struct SleepEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PulseForm {
                 if let suggestion, original == nil {
                     Section {
                         Button {
@@ -84,7 +84,6 @@ struct SleepEditorView: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden).screenBackground()
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

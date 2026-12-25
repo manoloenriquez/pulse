@@ -46,7 +46,7 @@ public enum SourceKind: String, Sendable, Codable, CaseIterable, Hashable {
         case .garmin: "Garmin"
         case .healthKit: "Apple Health"
         case .manual: "Entered by you"
-        case .derived: "Calculated by PULSE"
+        case .derived: "Calculated by Pulse"
         case .simulated: "Demo data"
         }
     }

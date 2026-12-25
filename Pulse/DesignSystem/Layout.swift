@@ -57,6 +57,14 @@ private struct MotionAware<V: Equatable>: ViewModifier {
 }
 
 /// Heading for a group of content, with an optional trailing action.
+/// A form in Pulse's colours.
+struct PulseForm<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        Form { Group { content }.listRowBackground(Palette.surface) }.scrollContentBackground(.hidden).screenBackground()
+    }
+}
+
 struct SectionHeader<Trailing: View>: View {
     let title: String
     var subtitle: String?

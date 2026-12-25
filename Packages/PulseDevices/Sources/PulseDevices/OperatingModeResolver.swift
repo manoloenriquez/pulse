@@ -45,7 +45,7 @@ public enum OperatingModeResolver {
                 explanation: "Your sensor streams live and also delivers its stored recordings.",
                 works: works, limitations: limitations)
         }
-        limitations.append("Time out of range of your iPhone is not recorded. PULSE cannot read recordings stored on the sensor.")
+        limitations.append("Time out of range of your iPhone is not recorded. Pulse cannot read recordings stored on the sensor.")
 
         if hasRecentHealthKitData {
             works.append("Steps, sleep, workouts and other data that Apple Health shares")
@@ -57,20 +57,20 @@ public enum OperatingModeResolver {
         limitations.append("Steps and sleep stages need Apple Health or your own entries.")
         return OperatingModeStatus(
             mode: .live, title: "Live sensor",
-            explanation: "PULSE records directly from your sensor while it is connected.",
+            explanation: "Pulse records directly from your sensor while it is connected.",
             works: works, limitations: limitations)
     }
 
     private static let healthKit = OperatingModeStatus(
         mode: .healthKit, title: "Apple Health",
-        explanation: "PULSE uses the data your other apps and devices save to Apple Health.",
+        explanation: "Pulse uses the data your other apps and devices save to Apple Health.",
         works: ["Trends, sleep and activity from Apple Health", "Heart rate variability, when a device saves it"],
         limitations: ["Data appears when the other app shares it, not live.",
                       "Connect a heart rate sensor for live heart rate."])
 
     private static let manual = OperatingModeStatus(
         mode: .manual, title: "Your own entries",
-        explanation: "No sensor or Apple Health data yet. PULSE works with what you enter.",
+        explanation: "No sensor or Apple Health data yet. Pulse works with what you enter.",
         works: ["Journal, strength workouts and values you enter"],
         limitations: ["Recovery, strain and sleep analysis need a sensor or Apple Health."])
 }

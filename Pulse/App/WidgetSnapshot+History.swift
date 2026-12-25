@@ -50,6 +50,17 @@ enum Coach {
             today: summary, history: history.recent, profile: history.profile,
             asOf: isToday ? history.currentDate : interval.end, timeZone: history.timeline.timeZone(at: interval.start))
         // The Tonight section shows the bedtime with its own controls.
-        return items.filter { $0.kind != .bedtime }
+        return items.filter { $0.kind != .bedtime }.sorted { rank($0, history.profile.goals) > rank($1, history.profile.goals) }
+    }
+
+    /// Goals decide what comes first among suggestions of similar weight. Warnings always stay on top.
+    private static func rank(_ item: Recommendation, _ goals: Set<FitnessGoal>) -> Int {
+        let boost = switch item.kind {
+        case .sleepDebt: goals.contains(.sleepBetter) ? 11 : 0
+        case .strainTarget, .trainAsPlanned: goals.isDisjoint(with: [.buildFitness, .buildStrength]) ? 0 : 22
+        case .lighterDay: goals.isDisjoint(with: [.returnToTraining, .manageStress]) ? 0 : 6
+        default: 0
+        }
+        return item.priority + boost
     }
 }

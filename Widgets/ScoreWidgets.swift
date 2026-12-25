@@ -31,7 +31,7 @@ struct StrainWidget: Widget {
             ScoreWidgetView(entry: entry, title: "Strain", symbol: "bolt", color: Palette.strain,
                             score: entry.snapshot.strain, target: entry.snapshot.strainTarget, link: "pulse://metric/strain")
         }
-        .configurationDisplayName("Training load")
+        .configurationDisplayName("Strain")
         .description("Today's strain and your suggested range.")
         .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
     }

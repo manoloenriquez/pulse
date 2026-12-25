@@ -40,7 +40,7 @@ struct HealthSettingsView: View {
     @State private var exportDenied = false
 
     var body: some View {
-        Form {
+        PulseForm {
             switch health.status {
             case .unavailable:
                 Section { Text(preferences.isDemo ? "The demo never touches Apple Health." : "Apple Health is not available on this device.").foregroundStyle(Palette.textSecondary) }
@@ -72,7 +72,6 @@ struct HealthSettingsView: View {
                 } footer: { Text("Data already imported stays in Pulse until you delete it.") }
             }
         }
-        .scrollContentBackground(.hidden).screenBackground()
         .navigationTitle("Apple Health").navigationBarTitleDisplayMode(.inline)
     }
 
@@ -99,7 +98,7 @@ struct SourceSettingsView: View {
     }
 
     var body: some View {
-        Form {
+        PulseForm {
             Section {
                 if sources.isEmpty { Text("No source has recorded anything yet.").foregroundStyle(Palette.textSecondary) }
                 ForEach(sources) { source in
@@ -124,7 +123,6 @@ struct SourceSettingsView: View {
                 Text("When several sources measured the same moment, Pulse uses the first one in the list and never mixes or adds them.")
             }
         }
-        .scrollContentBackground(.hidden).screenBackground()
         .navigationTitle("Sources and priority").navigationBarTitleDisplayMode(.inline)
         .task(id: history.revision) { lastDates = (try? await services?.database.lastSampleDates()) ?? [:] }
         .alert("Could not save", isPresented: $failed) { Button("OK") {} }
@@ -168,7 +166,8 @@ private struct PriorityEditor: View {
                 Text(kind == nil && !isCustom ? "Automatic prefers the source that measured sleep stages. Drag to set your own order."
                      : "The first source that has data is used. Drag to change the order.")
             }
-            if isCustom { Section { Button("Use the automatic order") { save(nil) } } }
+            .listRowBackground(Palette.surface)
+            if isCustom { Section { Button("Use the automatic order") { save(nil) } }.listRowBackground(Palette.surface) }
         }
         .environment(\.editMode, .constant(.active))
         .scrollContentBackground(.hidden).screenBackground()
@@ -208,7 +207,7 @@ struct DataSettingsView: View {
     @State private var usage: Int64?
 
     var body: some View {
-        Form {
+        PulseForm {
             Section {
                 row("Export as JSON", .json) { try await export(.json) }
                 row("Export as CSV", .csv) { try await export(.csv) }
@@ -236,7 +235,6 @@ struct DataSettingsView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden).screenBackground()
         .navigationTitle("Export and backup").navigationBarTitleDisplayMode(.inline)
         .task(id: job) { usage = try? await services?.database.storageUsage() }
         .sheet(item: $shared, onDismiss: Self.clearTemporaryFiles) { ShareSheet(url: $0.url) }

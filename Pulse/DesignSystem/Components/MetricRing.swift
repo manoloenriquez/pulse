@@ -55,7 +55,7 @@ private struct OpenArcCrop: ViewModifier {
     let sweep: Double
     func body(content: Content) -> some View { CropLayout(sweep: sweep) { content } }
 
-    private struct CropLayout: Layout {
+    private nonisolated struct CropLayout: Layout {
         let sweep: Double
         /// The arc ends this far below the centre, as a share of the radius.
         private var visible: CGFloat { 0.5 + 0.5 * max(0.35, cos((1 - sweep) * .pi)) }

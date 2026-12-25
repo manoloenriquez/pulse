@@ -1,0 +1,44 @@
+# Known limitations
+
+## Not verified on hardware
+
+No part of this version has run with a physical sensor, a physical iPhone or real Apple Health data. The Bluetooth
+code is tested against a simulated peripheral that sends real packet bytes, and Apple Health sync against a fake
+source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) before relying on it.
+
+## Sensors
+
+- **WHOOP stored recordings are not read.** Pulse receives only what the band broadcasts live. Time out of range,
+  with the app force quit, or with Bluetooth off is a gap. Skin temperature, SpO2, respiratory rate and steps from
+  the band are not available this way.
+- A WHOOP firmware update may stop the broadcast. One public report describes that for 50.44.1.0.
+- One sensor records at a time.
+- A Garmin watch probably sends heart rate without heartbeat intervals, so it gives no HRV over Bluetooth.
+- After a force quit iOS does not restart an app for Bluetooth. You have to open Pulse again.
+
+## Calculations
+
+- Scores are Pulse's own. They will differ from WHOOP, Garmin and Apple.
+- The weights in recovery, energy and stress are reasoned choices, not clinically validated. See
+  [ALGORITHMS.md](ALGORITHMS.md).
+- Recovery needs seven usable nights. Before that there is none.
+- Pulse does not detect sleep on its own. With a Bluetooth sensor alone it suggests a night from calm heart rate, and
+  you confirm it. Sleep stages come only from sources that measured them.
+- Without a measured maximum heart rate, zones rest on an age formula that is often off by ten beats.
+- Calories come only from Apple Health.
+- Habit insights show what tends to occur together. They cannot show causes.
+
+## Apple Health
+
+- iOS never reveals that reading was refused. Pulse can only say that nothing readable was found.
+- The first import covers 400 days, and 90 days of detailed heart rate.
+- Routes that another app attaches to a workout later, without changing the workout, are not picked up.
+- Background updates arrive when iOS allows, not on a schedule.
+
+## App
+
+- iPhone in portrait only. There is no Apple Watch app and no iPad layout.
+- English only.
+- Backups are not encrypted.
+- No synchronisation between devices. Move data with a backup.
+- Notifications are planned from the data known when Pulse last ran.

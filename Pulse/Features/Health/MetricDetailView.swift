@@ -130,7 +130,7 @@ extension JournalValue {
     func displayText(unit: String?) -> String {
         switch self {
         case .yesNo(let value): value ? "Yes" : "No"
-        case .number(let value): value.formatted(.number.precision(.fractionLength(0...1))) + (unit.map { " \($0)" } ?? "")
+        case .number(let value): value.formatted(.number.precision(.fractionLength(0...1))) + (unit.map { " \(value == 1 && $0.hasSuffix("s") ? String($0.dropLast()) : $0)" } ?? "")
         case .rating(let value): "\(value) of 5"
         case .time(let minutes): LocalClock.text(minutes: Double(minutes))
         case .text(let value): value
