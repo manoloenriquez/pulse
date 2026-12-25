@@ -157,7 +157,7 @@ nonisolated struct ExerciseHistory: Sendable {
 
         @MainActor func text(_ formatter: MetricFormatter) -> String {
             let list = reps.map { $0.map(String.init) ?? "–" }.joined(separator: ", ")
-            let load = weight.flatMap { $0 > 0 ? formatter.load($0).joined + " × " : nil } ?? ""
+            let load = weight.flatMap { $0 > 0 ? formatter.lifted($0).joined + " × " : nil } ?? ""
             return (isWarmup ? "Warm-up " : "") + load + list + (load.isEmpty ? " reps" : "")
         }
     }

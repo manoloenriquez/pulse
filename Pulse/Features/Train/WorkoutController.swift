@@ -95,7 +95,10 @@ final class WorkoutController {
         guard session == nil else { return }
         await reference.loadLibrary()
         #if DEBUG
-        if let staged = await TrainStage.session(now: now, database: database, reference: reference) { return await begin(staged) }
+        if let staged = await TrainStage.session(now: now, database: database, reference: reference) {
+            if staged.isStale(at: now) { unfinished = staged } else { await begin(staged) }
+            return
+        }
         #endif
         do {
             guard let data = try await database.activeSession() else { return activityController.end() }
@@ -175,8 +178,9 @@ final class WorkoutController {
         } else {
             activityController.start(title: new.displayTitle, symbolName: new.activity.symbolName, state: state, at: now)
         }
-        if new.activity == .strength { await restNotifier.refresh() }
         await persist()
+        // Not awaited: the answer comes from another process and only decides whether a hint is shown.
+        if new.activity == .strength { Task { await restNotifier.refresh() } }
     }
 
     /// Resting heart rate from today, or the most recent day that has one.
@@ -367,7 +371,7 @@ final class WorkoutController {
 
     private var nextSetText: String? {
         guard let log = session?.strength, let id = log.nextSetID, let item = log.item(containing: id), let set = log.set(id) else { return nil }
-        let load = [set.weightKilograms.map { history.formatter.load($0).joined }, set.reps.map { "\($0) reps" }].compactMap(\.self)
+        let load = [set.weightKilograms.map { history.formatter.lifted($0).joined }, set.reps.map { "\($0) reps" }].compactMap(\.self)
         return ([reference.name(item.exerciseID)] + load).joined(separator: ", ")
     }
 

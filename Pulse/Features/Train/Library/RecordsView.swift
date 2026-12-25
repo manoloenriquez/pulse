@@ -71,7 +71,7 @@ struct RecordsView: View {
 
     private func detail(_ entry: RecordBook.Entry) -> String {
         let date = entry.record.date.formatted(.dateTime.day().month(.abbreviated).year())
-        if case .mostReps(let weight?) = entry.record.kind, weight > 0 { return "At \(formatter.load(weight).joined), \(date)" }
+        if case .mostReps(let weight?) = entry.record.kind, weight > 0 { return "At \(formatter.lifted(weight).joined), \(date)" }
         return date
     }
 

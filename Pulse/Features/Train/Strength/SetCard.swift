@@ -126,7 +126,7 @@ struct SetCard: View {
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 NumberField(title: name, value: value, maximumFractionDigits: digits, font: .metric(.title), alignment: .trailing, onCommit: commit)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(unit).font(.subheadline.weight(.medium)).foregroundStyle(Palette.textSecondary).frame(minWidth: 52, alignment: .leading)
+                Text(unit).font(.subheadline.weight(.medium)).foregroundStyle(Palette.textSecondary).frame(minWidth: 74, alignment: .leading)
             }
             .minimumScaleFactor(0.6)
             .frame(maxWidth: .infinity)

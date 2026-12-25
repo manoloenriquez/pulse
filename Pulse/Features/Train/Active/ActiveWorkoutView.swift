@@ -8,11 +8,14 @@ struct ActiveWorkoutView: View {
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var review: WorkoutController.Draft?
     @State private var asksToDiscard = false
     @State private var isRenaming = false
     @State private var name = ""
     @State private var failed = false
+    /// Keeps the empty state from flashing by while the screen closes.
+    @State private var isClosing = false
 
     var body: some View {
         Group {
@@ -20,7 +23,7 @@ struct ActiveWorkoutView: View {
                 running(session)
             } else if let unfinished = workouts.unfinished {
                 UnfinishedWorkoutView(session: unfinished, review: { review = workouts.draftFromUnfinished() }, discard: discard)
-            } else {
+            } else if !isClosing {
                 VStack {
                     EmptyState(symbol: "figure.run", title: "No workout is running", message: "Start one from the Train tab.", actionTitle: "Close") { dismiss() }
                 }
@@ -30,7 +33,7 @@ struct ActiveWorkoutView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .screenBackground()
         .sheet(item: $review) { draft in
-            WorkoutReviewView(draft: draft, onSaved: saved, onDiscard: discard)
+            WorkoutReviewView(draft: draft, onSaving: { isClosing = $0 }, onSaved: saved, onDiscard: discard)
         }
         .confirmationDialog("Discard this workout?", isPresented: $asksToDiscard, titleVisibility: .visible) {
             Button("Discard workout", role: .destructive, action: discard)
@@ -65,12 +68,13 @@ struct ActiveWorkoutView: View {
                         }
                         layout(session)
                     }
-                    .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
+                    .padding(.horizontal, Space.l).padding(.top, Space.m).padding(.bottom, Space.xl)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: session.strength.nextSetID) { _, next in
-                    guard let next else { return }
-                    withAnimation(.settle) { proxy.scrollTo(next, anchor: .center) }
+                // The set to do stays in the middle, also when the rest bar comes and goes.
+                .onChange(of: [session.strength.nextSetID?.uuidString, session.rest?.start.description], initial: true) {
+                    guard let next = session.strength.nextSetID, session.strength.completedSetCount > 0 else { return }
+                    if reduceMotion { proxy.scrollTo(next, anchor: .center) } else { withAnimation(.settle) { proxy.scrollTo(next, anchor: .center) } }
                 }
             }
             .screenBackground()
@@ -104,6 +108,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func saved(_ id: UUID) {
+        isClosing = true
         review = nil
         dismiss()
         router.tab = .train
@@ -111,12 +116,16 @@ struct ActiveWorkoutView: View {
     }
 
     private func discard() {
+        isClosing = true
         Task {
             do {
                 try await workouts.discard()
                 review = nil
                 dismiss()
-            } catch { failed = true }
+            } catch {
+                isClosing = false
+                failed = true
+            }
         }
     }
 }
@@ -198,7 +207,7 @@ private struct TimedWorkoutLayout: View {
             LiveHeartRateView(zones: workouts.zones)
             LiveHeartRateTrace()
             LoadMetric(load: workouts.load)
-            if let load = workouts.load {
+            if let load = workouts.load, load.zoneSeconds.contains(where: { $0 >= 1 }) {
                 VStack(alignment: .leading, spacing: Space.m) {
                     SectionHeader("Time in zones")
                     HeartRateZoneChart(zoneSeconds: load.zoneSeconds, zones: workouts.zones)
@@ -325,7 +334,7 @@ private struct ActiveControls: View {
             }
         }
         .padding(.horizontal, Space.l).padding(.vertical, Space.m)
-        .background { Rectangle().fill(.bar).ignoresSafeArea() }
+        .background { Palette.background.overlay(alignment: .top) { RowDivider() }.ignoresSafeArea() }
         .motionAware(value: session.phase)
         .motionAware(value: session.rest)
     }

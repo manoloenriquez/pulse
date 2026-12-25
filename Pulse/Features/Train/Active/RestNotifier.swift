@@ -5,18 +5,23 @@ import UserNotifications
 /// One local notification at the end of a rest, for when the phone is locked or another app is open.
 @Observable
 final class RestNotifier {
-    private static let log = Logger(subsystem: "Pulse", category: "rest")
-    private static let identifier = "workout.rest"
+    nonisolated private static let log = Logger(subsystem: "Pulse", category: "rest")
+    nonisolated private static let identifier = "workout.rest"
 
     private let preferences: Preferences
     /// True when a rest alert would be useful but iOS was never asked.
     private(set) var canAsk = false
+    @ObservationIgnored private var queue: Task<Void, Never>?
 
     init(preferences: Preferences) { self.preferences = preferences }
 
     func refresh() async {
-        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        let status = await Self.authorization()
         canAsk = status == .notDetermined && preferences.notifications.restTimer
+    }
+
+    @concurrent private static func authorization() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
     /// Called from a button next to a running rest timer, so the reason for the request is on screen.
@@ -35,28 +40,42 @@ final class RestNotifier {
     }
 
     func schedule(end: Date, nextUp: String?, now: Date) {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [Self.identifier])
         let delay = end.timeIntervalSince(now)
-        guard preferences.notifications.restTimer, delay > 1 else { return }
-        Task {
-            guard await center.notificationSettings().authorizationStatus == .authorized else { return }
-            let content = UNMutableNotificationContent()
-            content.title = "Rest is over"
-            content.body = nextUp.map { "Next: \($0)" } ?? "Start your next set when you are ready."
-            content.sound = .default
-            content.interruptionLevel = .timeSensitive
-            content.userInfo = ["link": "pulse://workout/active"]
-            do {
-                try await center.add(UNNotificationRequest(identifier: Self.identifier, content: content,
-                                                           trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))
-            } catch { Self.log.error("Rest alert not scheduled: \(error.localizedDescription, privacy: .public)") }
+        guard preferences.notifications.restTimer, delay > 1 else { return cancel() }
+        enqueue { await Self.replace(after: delay, body: nextUp.map { "Next: \($0)" } ?? "Start your next set when you are ready.") }
+    }
+
+    func cancel() { enqueue { await Self.clear() } }
+
+    /// One after the other, so that a cancellation can never be overtaken by the request before it.
+    private func enqueue(_ work: @escaping @Sendable () async -> Void) {
+        queue = Task { [queue] in
+            await queue?.value
+            await work()
         }
     }
 
-    func cancel() {
+    // These calls wait for a reply from another process, which must never hold up a tap on "done".
+
+    @concurrent private static func clear() async {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [Self.identifier])
-        center.removeDeliveredNotifications(withIdentifiers: [Self.identifier])
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    }
+
+    @concurrent private static func replace(after delay: TimeInterval, body: String) async {
+        await clear()
+        let center = UNUserNotificationCenter.current()
+        guard await center.notificationSettings().authorizationStatus == .authorized else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Rest is over"
+        content.body = body
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        content.userInfo = ["link": "pulse://workout/active"]
+        do {
+            try await center.add(UNNotificationRequest(identifier: identifier, content: content,
+                                                       trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))
+        } catch { log.error("Rest alert not scheduled: \(error.localizedDescription, privacy: .public)") }
     }
 }

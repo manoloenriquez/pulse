@@ -6,6 +6,8 @@ import SwiftUI
 /// The last look before a workout is stored. Nothing ends until Save, so going back loses nothing.
 struct WorkoutReviewView: View {
     @State var draft: WorkoutController.Draft
+    /// The session ends during the save, before this sheet is gone.
+    var onSaving: (Bool) -> Void = { _ in }
     let onSaved: (UUID) -> Void
     let onDiscard: () -> Void
 
@@ -115,6 +117,7 @@ struct WorkoutReviewView: View {
 
     private func save() {
         isSaving = true
+        onSaving(true)
         failed = false
         var result = draft
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines), text = notes.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -131,6 +134,7 @@ struct WorkoutReviewView: View {
             } catch {
                 failed = true
                 isSaving = false
+                onSaving(false)
             }
         }
     }
@@ -185,7 +189,7 @@ extension PersonalRecord.Kind {
         switch self {
         case .heaviestLoad: "Heaviest set"
         case .bestE1RM: "Estimated one-rep max"
-        case .mostReps(let weight): weight.map { $0 > 0 ? "Most reps at \(formatter.load($0).joined)" : "Most reps" } ?? "Most reps"
+        case .mostReps(let weight): weight.map { $0 > 0 ? "Most reps at \(formatter.lifted($0).joined)" : "Most reps" } ?? "Most reps"
         case .sessionVolume: "Most volume in a session"
         }
     }
@@ -194,7 +198,7 @@ extension PersonalRecord.Kind {
 extension PersonalRecord {
     func formatted(_ value: Double, _ formatter: MetricFormatter) -> String {
         switch kind {
-        case .heaviestLoad: formatter.load(value).joined
+        case .heaviestLoad: formatter.lifted(value).joined
         case .bestE1RM: formatter.mass(value, digits: 1).joined
         case .mostReps: "\(Int(value))"
         case .sessionVolume: formatter.format(value, for: .strengthVolume).joined

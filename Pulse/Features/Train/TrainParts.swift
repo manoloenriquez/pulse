@@ -251,10 +251,16 @@ extension MetricFormatter {
         return units == .metric ? .init(value: number(speed * 3.6, 1), unit: "km/h") : .init(value: number(speed * 3600 / 1609.344, 1), unit: "mph")
     }
 
+    /// A load without padding zeros: "82.5 kg", "60 kg".
+    func lifted(_ kilograms: Double) -> Output {
+        let shown = (weight.shown(kilograms: kilograms) * 4).rounded() / 4
+        return .init(value: shown.formatted(.number.precision(.fractionLength(0...2))), unit: weight == .kilograms ? "kg" : "lb")
+    }
+
     /// "82.5 kg × 6", "12 reps" without a load.
     func set(weight kilograms: Double?, reps: Int?) -> String {
         guard let kilograms, kilograms > 0 else { return reps.map { "\($0) reps" } ?? "No values" }
-        return load(kilograms).joined + (reps.map { " × \($0)" } ?? "")
+        return lifted(kilograms).joined + (reps.map { " × \($0)" } ?? "")
     }
 }
 

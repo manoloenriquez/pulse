@@ -16,6 +16,18 @@ enum TrainStage {
     static var showsReview: Bool { ProcessInfo.processInfo.arguments.contains("-review") }
 
     static func session(now: Date, database: PulseDatabase, reference: StrengthReference) async -> WorkoutSession? {
+        guard let session = await made(now: now, database: database, reference: reference) else { return nil }
+        // The minutes before the launch, as if the sensor had been worn.
+        let peak: Double = session.activity == .strength ? 118 : 156
+        let samples = stride(from: 0, to: now.timeIntervalSince(session.start), by: 5).map { second in
+            HeartRateSample(timestamp: session.start.addingTimeInterval(second), bpm: (peak - 70 * exp(-second / 180) + 9 * sin(second / 75)).rounded(),
+                            sourceID: SourceID("demo.sensor"), origin: .simulation)
+        }
+        _ = try? await database.insert(heartRate: samples)
+        return session
+    }
+
+    private static func made(now: Date, database: PulseDatabase, reference: StrengthReference) async -> WorkoutSession? {
         let zone = TimeZone.current.identifier
         switch value("-workout") {
         case "run"?, "paused"?:
@@ -41,6 +53,10 @@ enum TrainStage {
             return session
         case "hiit"?:
             return WorkoutSession(activity: .hiit, start: now.addingTimeInterval(-1_130), timeZoneIdentifier: zone)
+        case "stale"?:
+            var session = WorkoutSession(activity: .indoorRun, start: now.addingTimeInterval(-34_000), timeZoneIdentifier: zone)
+            session.note(session.start.addingTimeInterval(2_460))
+            return session
         default: return nil
         }
     }
