@@ -7,6 +7,24 @@ import PulseDevices
 import PulseStore
 import WatchConnectivity
 
+/// The part of a mirrored `HKWorkoutSession` that the link uses. Mirroring only works between real devices, so tests play the watch.
+protocol MirroredWorkout: AnyObject, Sendable {
+    var activity: ActivityType { get }
+    var activityType: HKWorkoutActivityType { get }
+    var startDate: Date? { get }
+    var state: HKWorkoutSessionState { get }
+    func pause()
+    func resume()
+    func stopActivity(with date: Date?)
+    func send(_ data: Data) async throws
+}
+
+extension HKWorkoutSession: MirroredWorkout {
+    var activity: ActivityType { workoutConfiguration.activity }
+    var activityType: HKWorkoutActivityType { workoutConfiguration.activityType }
+    func send(_ data: Data) async throws { try await sendToRemoteWorkoutSession(data: data) }
+}
+
 /// The iPhone's side of a workout that runs on an Apple Watch. The watch owns the workout session and mirrors it here,
 /// which also wakes Pulse in the background.
 ///
@@ -37,11 +55,16 @@ final class WatchLink {
     private static let log = Logger(subsystem: "Pulse", category: "watch")
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private let relay = Relay()
-    @ObservationIgnored private var session: HKWorkoutSession?
+    @ObservationIgnored private var session: (any MirroredWorkout)?
     @ObservationIgnored private var consumer: Task<Void, Never>?
     @ObservationIgnored private weak var services: AppServices?
     /// Joined workouts whose saved copy the watch has not reported yet.
     @ObservationIgnored private var lastJoinedID: UUID?
+    @ObservationIgnored private let startWatchApp: (HKHealthStore, HKWorkoutConfiguration) async throws -> Void
+
+    init(startWatchApp: @escaping (HKHealthStore, HKWorkoutConfiguration) async throws -> Void = { try await $0.startWatchApp(toHandle: $1) }) {
+        self.startWatchApp = startWatchApp
+    }
 
     private var provider: LinkedWearableProvider? { services?.provider as? LinkedWearableProvider }
 
@@ -69,14 +92,15 @@ final class WatchLink {
         }
     }
 
-    private func handle(_ event: Event) async {
+    func handle(_ event: Event) async {
         switch event {
         case .availability(let isAvailable):
             self.isAvailable = isAvailable
         case .mirrored(let session):
             self.session = session
             let start = session.startDate ?? .now
-            recording = Recording(activity: session.workoutConfiguration.activity, start: start, timerStart: start)
+            // The same workout again after a lost connection keeps its clock.
+            if recording?.start != start { recording = Recording(activity: session.activity, start: start, timerStart: start) }
             await beginReceiving()
             join()
         case .state(let state, let date): await follow(state, at: date)
@@ -93,7 +117,7 @@ final class WatchLink {
 
     /// The iPhone's workout and the one on the watch are the same if they are of the same kind.
     private func join() {
-        guard let session, let local = services?.workouts.session, local.activity.healthActivity == session.workoutConfiguration.activityType else { return }
+        guard let session, let local = services?.workouts.session, local.activity.healthActivity == session.activityType else { return }
         joinedID = local.id
         lastJoinedID = local.id
         send(.joined(local.activity))
@@ -150,7 +174,7 @@ final class WatchLink {
     private func send(_ message: WatchMessage) {
         guard let session, let data = message.data else { return }
         Task {
-            do { try await session.sendToRemoteWorkoutSession(data: data) } catch { Self.log.error("Not sent: \(error.localizedDescription, privacy: .public)") }
+            do { try await session.send(data) } catch { Self.log.error("Not sent: \(error.localizedDescription, privacy: .public)") }
         }
     }
 }
@@ -164,7 +188,7 @@ extension WatchLink: WorkoutCompanion {
         guard isAvailable, services?.preferences.usesAppleWatch == true, activity.runsOnWatch else { return }
         let configuration = HKWorkoutConfiguration(activity)
         Task {
-            do { try await store.startWatchApp(toHandle: configuration) } catch { Self.log.error("Watch did not start: \(error.localizedDescription, privacy: .public)") }
+            do { try await startWatchApp(store, configuration) } catch { Self.log.error("Watch did not start: \(error.localizedDescription, privacy: .public)") }
         }
     }
 
@@ -187,17 +211,17 @@ extension WatchLink: WorkoutCompanion {
     func savesToHealth(_ id: UUID) -> Bool { lastJoinedID == id }
 }
 
-private extension WatchLink {
+extension WatchLink {
     enum Event: Sendable {
         case availability(Bool)
-        case mirrored(HKWorkoutSession)
+        case mirrored(any MirroredWorkout)
         case state(HKWorkoutSessionState, Date)
         case messages([WatchMessage])
         case disconnected
     }
 
     /// Receives callbacks on whatever queue the system chooses and lines them up.
-    nonisolated final class Relay: NSObject, HKWorkoutSessionDelegate, WCSessionDelegate, Sendable {
+    fileprivate nonisolated final class Relay: NSObject, HKWorkoutSessionDelegate, WCSessionDelegate, Sendable {
         let events: AsyncStream<Event>
         private let continuation: AsyncStream<Event>.Continuation
 

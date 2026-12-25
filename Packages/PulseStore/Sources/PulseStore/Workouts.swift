@@ -71,12 +71,15 @@ extension PulseDatabase {
         }
     }
 
-    /// Notes which Apple Health record holds a workout. Changes nothing else, and does nothing if the workout is gone.
+    /// Notes which Apple Health record holds a workout, or with `nil` that none does.
+    /// Changes nothing else, and does nothing if the workout is gone.
     public func markExported(_ id: UUID, as healthKitID: String?) async throws {
         try await write([.workouts]) { tx in
             let found: [Workout] = try tx.db.records("SELECT payload FROM workout WHERE id=?", [id.uuidString])
             guard var workout = found.first else { return }
             workout.exportedHealthKitID = healthKitID
+            // `save` keeps a mark that the workout it is given does not know about.
+            if healthKitID == nil { try tx.db.execute(sql: "UPDATE workout SET exported=NULL WHERE id=?", arguments: [id.uuidString]) }
             try tx.save(workout)
         }
     }

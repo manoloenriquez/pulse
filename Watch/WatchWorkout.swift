@@ -42,7 +42,10 @@ final class WatchWorkout {
     @ObservationIgnored private var route: RouteRecorder?
     @ObservationIgnored private var consumer: Task<Void, Never>?
     @ObservationIgnored private var lastMirrorAttempt = Date.distantPast
+    /// The link was opened at least once.
     @ObservationIgnored private var isMirroring = false
+    /// The last message got through. watchOS reports a started link even when the iPhone is out of reach.
+    @ObservationIgnored private var isReachable = false
     @ObservationIgnored private var isDiscarding = false
 
     /// Time without pauses, for a clock that updates itself.
@@ -149,7 +152,7 @@ final class WatchWorkout {
                 default: break
                 }
             }
-        case .disconnected: isMirroring = false
+        case .disconnected: isReachable = false
         }
     }
 
@@ -163,25 +166,31 @@ final class WatchWorkout {
         }
         distance = activity.healthDistance.flatMap { builder.statistics(for: HKQuantityType($0))?.sumQuantity()?.doubleValue(for: .meter()) }
         energy = builder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
-        if !isMirroring, Date.now.timeIntervalSince(lastMirrorAttempt) > 30 { Task { await mirror() } }
+        if !isReachable, Date.now.timeIntervalSince(lastMirrorAttempt) > 30 { Task { await mirror() } }
     }
 
     // MARK: - The iPhone
 
     /// Tried again now and then, because the iPhone may come into reach later.
     private func mirror() async {
-        guard let session, !isMirroring else { return }
+        guard let session, !isReachable else { return }
         lastMirrorAttempt = .now
         do {
             try await session.startMirroringToCompanionDevice()
             isMirroring = true
+            isReachable = true
             send(.recording(activity, start: session.startDate ?? .now))
         } catch { Self.log.info("Not mirrored: \(error.localizedDescription, privacy: .public)") }
     }
 
     private func send(_ message: WatchMessage) {
         guard isMirroring, let session, let data = message.data else { return }
-        Task { try? await session.sendToRemoteWorkoutSession(data: data) }
+        Task {
+            do {
+                try await session.sendToRemoteWorkoutSession(data: data)
+                if session === self.session { isReachable = true }
+            } catch { if session === self.session { isReachable = false } }
+        }
     }
 
     // MARK: - Ending
@@ -226,6 +235,7 @@ final class WatchWorkout {
         energy = nil
         isJoined = false
         isMirroring = false
+        isReachable = false
         isDiscarding = false
         lastMirrorAttempt = .distantPast
     }

@@ -6,10 +6,6 @@ import PulseMetrics
 import PulseServices
 import PulseStore
 
-/// The workout in progress, if any.
-///
-/// Owns the running session, feeds it with positions and readings, and saves it after every change so that
-/// nothing is lost if iOS closes the app.
 /// Another device that takes part in the workout. Told only about what the user did here.
 protocol WorkoutCompanion: AnyObject {
     func workoutStarted(_ activity: ActivityType)
@@ -20,6 +16,10 @@ protocol WorkoutCompanion: AnyObject {
     func savesToHealth(_ id: UUID) -> Bool
 }
 
+/// The workout in progress, if any.
+///
+/// Owns the running session, feeds it with positions and readings, and saves it after every change so that
+/// nothing is lost if iOS closes the app.
 @Observable
 final class WorkoutController {
     /// A finished workout that has not been stored yet.

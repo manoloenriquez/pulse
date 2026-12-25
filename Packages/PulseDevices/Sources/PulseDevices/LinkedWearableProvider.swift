@@ -9,7 +9,7 @@ public actor LinkedWearableProvider: WearableProvider {
     /// Heart rate that arrives in groups or with a short delay still counts as current for this long.
     private static let staleAfter: TimeInterval = 20
 
-    private let base: any WearableProvider
+    public nonisolated let base: any WearableProvider
     private nonisolated let broadcaster = UpdateBroadcaster()
     private var forwarding: Task<Void, Never>?
     private var expiry: Task<Void, Never>?

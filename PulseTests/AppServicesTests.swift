@@ -25,7 +25,7 @@ import UserNotifications
             let services = try AppServices(isDemo: false, directory: directory, preferences: preferences())
             try await services.start { _ in }
             graph = services
-            provider = services.provider as? BluetoothWearableProvider
+            provider = (services.provider as? LinkedWearableProvider)?.base as? BluetoothWearableProvider
             #expect(provider != nil)
             await services.stop()
         }

@@ -219,6 +219,11 @@ private func segment(
 
     try await db.markExported(workout.id, as: "health")
     #expect(try await db.workout(id: workout.id)?.exportedHealthKitID == "health")
+    // Saving an older copy keeps the mark, taking it away does not.
+    try await db.save(workout: workout, sets: [], route: nil)
+    #expect(try await db.workout(id: workout.id)?.exportedHealthKitID == "health")
+    try await db.markExported(workout.id, as: nil)
+    #expect(try await db.workout(id: workout.id)?.exportedHealthKitID == nil)
     try await db.deleteWorkout(id: workout.id)
     try await db.markExported(workout.id, as: "health")
     #expect(try await db.workout(id: workout.id) == nil)
