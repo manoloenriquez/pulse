@@ -7,19 +7,16 @@ What stands between a TestFlight build and a release. App Store Connect app `685
 
 ## 1. Decisions first
 
-- [ ] **Owner.** Public address for the privacy policy and support. Both are required, and the repository is private. Either make the
-      repository public or put two pages on a website.
-- [ ] **Owner.** The app says it is open source, in onboarding and in Settings. That has to be true on release day: make the
-      repository public, or take the claim out.
-- [ ] **Owner.** Trader status for the EU (App Store Connect, Business). Needed for free apps too. A trader's address, phone number and
-      email are shown on the product page; a free hobby app without income is often not a trade, but the assessment is yours.
+- [x] Public address for the privacy policy and support: this repository, which is public.
+- [x] The app says it is open source, in onboarding and in Settings. The repository is public under the MIT licence.
+- [ ] **Owner.** Trader status for the EU. Decided: not a trader. Still to be declared in App Store Connect, Business.
+- [ ] The watch app ships in the first release only if a tester with an iPhone and an Apple Watch completes part 11 of the device tests.
 - [ ] **Owner.** Countries. Everywhere is the default.
 
 ## 2. Changes in the app
 
 - [x] Links to the privacy policy (guideline 5.1.1) and to support in Settings, About. They point at `docs/PRIVACY.md` and
-      `docs/SUPPORT.md` on GitHub and **work for others only once the repository is public** and has these files on `main`. The
-      addresses are in `ProjectLink`; change them there if the pages move.
+      `docs/SUPPORT.md` on `main`. The addresses are in `ProjectLink`; change them there if the pages move.
 - [ ] Store version `1.0` and app version `1.0.0` must read the same. Rename the store version.
 - [x] Says what it is not: no diagnosis, no medical advice, consumer sensors (guideline 1.4.1).
 - [ ] Link the studies behind the scores inside the app. The formulas are explained there, but the sources are only in the project
