@@ -120,6 +120,7 @@ struct WorkoutRow: View {
 
     private var detail: String {
         var parts = [MetricFormatter.duration(minutes: workout.activeDuration / 60)]
+        if let runs = workout[.runs] { parts.append(runs == 1 ? "1 run" : "\(Int(runs)) runs") }
         if let distance = workout.distanceMeters, distance > 0 { parts.append(formatter.distance(distance).joined) }
         if let volume, volume > 0 { parts.append(formatter.format(volume, for: .strengthVolume).joined) }
         if parts.count == 1, let rate = workout.averageHeartRate { parts.append("\(Int(rate.rounded())) bpm") }
@@ -245,22 +246,7 @@ nonisolated extension Workout {
     var timeZone: TimeZone { TimeZone(identifier: timeZoneIdentifier) ?? .current }
 }
 
-nonisolated extension ActivityType {
-    /// Speed reads better than pace on wheels and in a cart.
-    var usesSpeed: Bool { self == .cycling || self == .golf }
-    var supportsDistance: Bool { supportsRoute || self == .indoorRun || self == .swimming || self == .cardio || self == .custom }
-    /// Listed by how often most people use them.
-    static let startOrder: [ActivityType] = [.strength, .outdoorRun, .indoorRun, .walk, .cycling, .hiking, .golf, .hiit, .cardio, .mobility, .yoga, .swimming, .custom]
-}
-
 extension MetricFormatter {
-    /// Pace, or speed for activities where that is more natural.
-    func rate(secondsPerMeter: Double, for activity: ActivityType) -> Output {
-        guard activity.usesSpeed else { return pace(secondsPerMeter: secondsPerMeter) }
-        let speed = secondsPerMeter > 0 ? 1 / secondsPerMeter : 0
-        return units == .metric ? .init(value: number(speed * 3.6, 1), unit: "km/h") : .init(value: number(speed * 3600 / 1609.344, 1), unit: "mph")
-    }
-
     /// A load without padding zeros: "82.5 kg", "60 kg".
     func lifted(_ kilograms: Double) -> Output {
         let shown = (weight.shown(kilograms: kilograms) * 4).rounded() / 4

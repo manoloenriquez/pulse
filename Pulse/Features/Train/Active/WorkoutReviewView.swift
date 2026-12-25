@@ -19,6 +19,9 @@ struct WorkoutReviewView: View {
     @State private var asksToDiscard = false
     @State private var isSaving = false
     @State private var failed = false
+    @State private var steps: StepCounter.Result?
+    /// What was recorded is shown above, and only the rest is asked for.
+    @State private var measured: Set<WorkoutMetric> = []
     @Environment(WorkoutController.self) private var workouts
     @Environment(HistoryStore.self) private var history
     @Environment(\.services) private var services
@@ -41,7 +44,7 @@ struct WorkoutReviewView: View {
                     summary
                     if !bests.isEmpty { BestList(bests: bests, name: workouts.reference.name) }
                     EffortPicker(value: $draft.workout.perceivedExertion)
-                    if workout.activity.supportsDistance, draft.route.isEmpty { distance }
+                    entries
                     VStack(alignment: .leading, spacing: Space.s) {
                         Text("Notes").font(.subheadline.weight(.medium)).foregroundStyle(Palette.textPrimary)
                         TextField("How did it feel?", text: $notes, axis: .vertical).lineLimit(3...8)
@@ -81,8 +84,12 @@ struct WorkoutReviewView: View {
             LabeledMetric("Time", value: MetricFormatter.clock(workout.activeDuration), style: .title)
             if let meters = workout.distanceMeters, meters > 0 {
                 LabeledMetric("Distance", formatter.distance(meters), style: .title)
-                LabeledMetric(workout.activity.usesSpeed ? "Average speed" : "Average pace",
-                              formatter.rate(secondsPerMeter: workout.activeDuration / meters, for: workout.activity), style: .title)
+                if let rate = workout.averageRate, let style = workout.activity.profile.rate {
+                    LabeledMetric(style.averageTitle, formatter.rate(secondsPerMeter: rate, for: workout.activity), style: .title)
+                }
+            }
+            ForEach(workout.activity.profile.metrics.filter(measured.contains)) { metric in
+                if let value = workout[metric] { LabeledMetric(metric.title, formatter.format(value, for: metric), style: .title) }
             }
             if workout.activity == .strength {
                 LabeledMetric("Lifted", formatter.format(draft.strength.volumeKilograms, for: .strengthVolume), style: .title)
@@ -97,22 +104,45 @@ struct WorkoutReviewView: View {
         }
     }
 
-    private var distance: some View {
-        HStack {
-            Text("Distance").font(.subheadline.weight(.medium)).foregroundStyle(Palette.textPrimary)
-            Spacer()
-            DistanceField(meters: $draft.workout.distanceMeters)
+    @ViewBuilder private var entries: some View {
+        let asksDistance = workout.activity.hasDistance && draft.route.isEmpty
+        let fields = SportFields.metrics(for: workout, except: measured)
+        if asksDistance || !fields.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                if asksDistance {
+                    HStack {
+                        Text("Distance").font(.body).foregroundStyle(Palette.textPrimary).accessibilityHidden(true)
+                        Spacer()
+                        DistanceField(meters: $draft.workout.distanceMeters)
+                    }
+                    .frame(minHeight: 52)
+                    if workout.distanceMeters == nil, workout.activity == .indoorRun, let estimate = steps?.distance, estimate > 100 {
+                        Button("Use \(formatter.distance(estimate).joined), estimated from your steps") { draft.workout.distanceMeters = estimate }
+                            .font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle()).accessibilityIdentifier("finish.estimate")
+                    }
+                    if !fields.isEmpty { RowDivider() }
+                }
+                SportFields(workout: $draft.workout, except: measured)
+            }
         }
     }
 
     private func prepare() async {
         title = workout.title ?? ""
+        measured = Set(workout.activity.profile.metrics.filter { workout[$0] != nil })
         guard let services else { return }
         await services.recorder.flush()
         let span = DateInterval(start: workout.start.addingTimeInterval(-60), end: workout.end)
         let minutes = (try? await services.database.heartRateMinutes(in: span, priority: history.priority)) ?? []
         heartRate = minutes.heartRateSummary(in: workout.interval, pauses: workout.pauses)
         bests = await WorkoutAnalysis.bests(for: draft.sets, workoutID: workout.id, database: services.database)
+        // Last, because the first time iOS asks for permission. The answer belongs to this draft or to none.
+        guard !services.isDemo, workout.activity.profile.countsSteps, let result = await StepCounter.count(in: workout.activeIntervals), !Task.isCancelled else { return }
+        steps = result
+        if workout[.steps] == nil {
+            draft.workout.add(result)
+            measured.formUnion([.steps, .averageCadence])
+        }
     }
 
     private func save() {
@@ -125,6 +155,7 @@ struct WorkoutReviewView: View {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines), text = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         result.workout.title = name.isEmpty ? nil : name
         result.workout.notes = text.isEmpty ? nil : text
+        result.workout.measurePool()
         Task {
             do {
                 await services?.recorder.flush()

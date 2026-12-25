@@ -28,6 +28,11 @@ struct WorkoutEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var isNew: Bool { if case .edit = mode { false } else { true } }
+    /// Values from another app are its own to change. What it left open can be filled in.
+    private var recorded: Set<WorkoutMetric> {
+        guard let original, original.origin == .imported else { return [] }
+        return Set(WorkoutMetric.allCases.filter { original[$0] != nil })
+    }
     private var original: Workout? { if case .edit(let workout, _) = mode { workout } else { nil } }
 
     var body: some View {
@@ -59,7 +64,9 @@ struct WorkoutEditorView: View {
             VStack(spacing: 0) {
                 row("Activity") {
                     Picker("Activity", selection: workout.activity) {
-                        ForEach(ActivityType.startOrder) { Text($0.title).tag($0) }
+                        ForEach(ActivityType.groups, id: \.group) { group, activities in
+                            Section(group.title) { ForEach(activities) { Text($0.title).tag($0) } }
+                        }
                     }
                     // The menu keeps space at its end; the value lines up with the rows below without it.
                     .tint(Palette.textPrimary).padding(.trailing, -Space.m)
@@ -71,7 +78,7 @@ struct WorkoutEditorView: View {
                 }
                 RowDivider()
                 WorkoutTimeRows(workout: workout, original: original)
-                if workout.wrappedValue.activity.supportsDistance {
+                if workout.wrappedValue.activity.hasDistance {
                     RowDivider()
                     row("Distance") {
                         if original?.origin == .imported {
@@ -80,6 +87,10 @@ struct WorkoutEditorView: View {
                             DistanceField(meters: Binding { workout.wrappedValue.distanceMeters } set: { workout.wrappedValue.distanceMeters = $0; isDistanceTyped = true })
                         }
                     }
+                }
+                if !SportFields.metrics(for: workout.wrappedValue, except: recorded).isEmpty {
+                    RowDivider()
+                    SportFields(workout: workout, except: recorded)
                 }
             }
             if original?.origin == .imported {
@@ -168,6 +179,7 @@ struct WorkoutEditorView: View {
             let name = title.trimmingCharacters(in: .whitespacesAndNewlines), text = notes.trimmingCharacters(in: .whitespacesAndNewlines)
             result.title = name.isEmpty ? nil : name
             result.notes = text.isEmpty ? nil : text
+            result.measurePool()
             do {
                 let stored = try await WorkoutEdit(workout: result, original: original, log: log, isDistanceTyped: isDistanceTyped)
                     .save(to: services.database, priority: history.priority)
@@ -275,13 +287,18 @@ nonisolated struct WorkoutEdit: Sendable {
         return done.exerciseSets(workoutID: workout.id)
     }
 
+    private static let fromRoute: [WorkoutMetric] = [.elevationLoss, .maximumSpeed, .runs, .descentTime, .liftTime]
+
     var isTrimmed: Bool { original.map { $0.start != workout.start || $0.end != workout.end } ?? true }
+
+    /// A recording is read differently for another sport: on skis the lifts do not count.
+    private var changesSport: Bool { workout.origin == .tracked && original.map { $0.activity != workout.activity } == true }
 
     @concurrent func save(to database: PulseDatabase, priority: SourcePriority) async throws -> Workout {
         var result = workout
         result.pauses = workout.pauses.compactMap { $0.intersection(with: workout.interval) }.filter { $0.duration > 0 }
         var kept: [RoutePoint]?
-        if isTrimmed {
+        if isTrimmed || changesSport {
             // Positions outside the new times are removed, not just hidden.
             let stored = try await database.route(for: result.id)
             let route = stored.filter { $0.timestamp >= result.start && $0.timestamp <= result.end }
@@ -289,15 +306,28 @@ nonisolated struct WorkoutEdit: Sendable {
             // Also when no position is left: what was measured from the others is no longer true.
             if !stored.isEmpty {
                 let track = RouteTrack(stored: route, start: result.start, pauses: result.pauses, activity: result.activity)
-                if !isDistanceTyped { result.distanceMeters = track.distance > 0 ? track.distance : nil }
-                result.elevationGainMeters = track.hasAltitude ? track.elevationGain : nil
+                let typed = result.distanceMeters
+                for metric in Self.fromRoute where result[metric] == original?[metric] { result[metric] = nil }
+                (result.distanceMeters, result.elevationGainMeters) = (nil, nil)
+                track.describe(&result)
+                if isDistanceTyped { result.distanceMeters = typed }
             }
             let span = DateInterval(start: result.start.addingTimeInterval(-60), end: result.end)
             let summary = try await database.heartRateMinutes(in: span, priority: priority).heartRateSummary(in: result.interval, pauses: result.pauses)
+            // Steps belong to the old times, unless they were typed in just now.
+            if original != nil {
+                for metric in [WorkoutMetric.steps, .averageCadence] where result[metric] == original?[metric] { result[metric] = nil }
+                if result.origin == .tracked, result.activity.profile.countsSteps, result[.steps] == nil, StepCounter.isAllowed,
+                   let steps = await StepCounter.count(in: result.activeIntervals) { result.add(steps) }
+            }
             result.averageHeartRate = summary?.average
             result.maximumHeartRate = summary?.maximum
         }
-        if !result.activity.supportsDistance { result.distanceMeters = nil }
+        if !result.activity.hasDistance { result.distanceMeters = nil }
+        // A score belongs to the sport it was entered for.
+        if let original, original.activity != result.activity {
+            for metric in WorkoutMetric.allCases where !result.activity.profile.metrics.contains(metric) { result[metric] = nil }
+        }
         try await database.save(workout: result, sets: sets, route: kept)
         return result
     }

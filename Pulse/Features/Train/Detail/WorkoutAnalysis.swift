@@ -22,6 +22,9 @@ nonisolated struct WorkoutAnalysis: Sendable {
     }
 
     var workout: Workout
+    /// The record together with what its route tells and the record does not say.
+    var shown: Workout
+    var runs: [SnowAnalysis.Run] = []
     var log = StrengthLog()
     var exercises: [String: Exercise] = [:]
     var route: [[RoutePoint]] = []
@@ -36,7 +39,7 @@ nonisolated struct WorkoutAnalysis: Sendable {
 
     @concurrent static func load(id: UUID, database: PulseDatabase, profile: UserProfile, restingHeartRate: Double?, priority: SourcePriority) async throws -> WorkoutAnalysis? {
         guard let workout = try await database.workout(id: id) else { return nil }
-        var result = WorkoutAnalysis(workout: workout)
+        var result = WorkoutAnalysis(workout: workout, shown: workout)
 
         let sets = try await database.sets(for: id)
         if !sets.isEmpty {
@@ -49,7 +52,14 @@ nonisolated struct WorkoutAnalysis: Sendable {
         if points.count > 1 {
             let track = RouteTrack(stored: points, start: workout.start, pauses: workout.pauses, activity: workout.activity)
             result.route = track.segments.map { RouteGeometry.thinned($0, to: 1_500) }
-            result.splits = track.splits(every: profile.units.splitMeters, until: workout.activeDuration, recorded: workout.distanceMeters)
+            var described = workout
+            track.describe(&described)
+            result.shown.fillGaps(from: described)
+            if workout.activity.profile.isDownhill {
+                result.runs = SnowAnalysis(track).runs
+            } else if workout.activity.profile.rate != nil {
+                result.splits = track.splits(every: profile.units.splitMeters, until: workout.activeDuration, recorded: workout.distanceMeters)
+            }
             result.speed = speeds(track.samples, over: max(20, workout.activeDuration / 90), scale: track.scale(toRecorded: workout.distanceMeters))
             if track.hasAltitude { result.elevation = elevations(track.samples) }
         }

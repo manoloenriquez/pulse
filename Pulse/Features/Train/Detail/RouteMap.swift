@@ -122,7 +122,7 @@ struct SplitTable: View {
                         .frame(height: 20)
                     } else { Spacer() }
                     // With a pace, the time of a full split says the same thing twice.
-                    if activity.usesSpeed { Text(MetricFormatter.clock(split.duration)).font(.subheadline.monospacedDigit()).foregroundStyle(Palette.textSecondary)
+                    if activity.profile.rate == .speed { Text(MetricFormatter.clock(split.duration)).font(.subheadline.monospacedDigit()).foregroundStyle(Palette.textSecondary)
                         .frame(minWidth: 48, alignment: .trailing) }
                 }
                 .frame(minHeight: 28)

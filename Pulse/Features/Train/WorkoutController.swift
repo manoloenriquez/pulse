@@ -40,6 +40,8 @@ final class WorkoutController {
     /// The line on the live map. Refreshed every few seconds, not with every point.
     private(set) var mapSegments: [[RoutePoint]] = []
     private(set) var splits: [Split] = []
+    /// Runs and lifts so far, on the slopes.
+    private(set) var snow: SnowAnalysis?
     /// Changes when a rest runs out while the app is open.
     private(set) var restsFinished = 0
     /// True while the session cannot be written to disk.
@@ -307,7 +309,11 @@ final class WorkoutController {
         guard let session, session.activity.supportsRoute, force || now.timeIntervalSince(lastMapRefresh) >= 4 else { return }
         lastMapRefresh = now
         mapSegments = session.track.segments.map { RouteGeometry.thinned($0, to: 600) }
-        splits = session.track.splits(every: history.profile.units.splitMeters)
+        if session.activity.profile.isDownhill {
+            snow = SnowAnalysis(session.track)
+        } else if session.activity.profile.rate != nil {
+            splits = session.track.splits(every: history.profile.units.splitMeters)
+        }
     }
 
     private func startHeartbeat() {
@@ -435,6 +441,9 @@ final class WorkoutController {
             workout.averageHeartRate = summary.average
             workout.maximumHeartRate = summary.maximum
         }
+        // Saved before the review had counted them. Never asks: that belongs to a moment when someone reads the question.
+        if workout.activity.profile.countsSteps, workout[.steps] == nil, StepCounter.isAllowed, !preferences.isDemo,
+           let steps = await StepCounter.count(in: workout.activeIntervals) { workout.add(steps) }
         // The workout appears and the running session disappears in one step. A failure leaves everything as it was.
         try await end { [database, workout] in
             try await database.save(workout: workout, sets: draft.sets, route: draft.route, endsActiveSession: true)
@@ -482,6 +491,7 @@ final class WorkoutController {
         load = nil
         mapSegments = []
         splits = []
+        snow = nil
         locationStatus = .off
         isSaveFailing = false
     }
@@ -538,6 +548,10 @@ final class WorkoutController {
             let log = session.strength
             if let id = log.nextSetID, let item = log.item(containing: id) {
                 state.detail = "Set \(log.completedSetCount + 1) of \(log.setCount), \(reference.name(item.exerciseID))"
+            }
+        } else if session.activity.profile.isDownhill {
+            if let snow, !snow.runs.isEmpty {
+                state.detail = (snow.runs.count == 1 ? "1 run, " : "\(snow.runs.count) runs, ") + history.formatter.elevation(snow.descent).joined + " down"
             }
         } else if session.track.distance > 0 {
             state.detail = history.formatter.distance(session.track.distance).joined

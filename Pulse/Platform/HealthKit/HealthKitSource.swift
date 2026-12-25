@@ -8,19 +8,32 @@ nonisolated struct HealthKitSource: HealthDataSource {
     let bundleID = HKSource.default().bundleIdentifier
     let types = HealthRecordType.all.filter { $0.sampleType != nil }
 
-    func requestAuthorization() async throws {
-        let route = HKSeriesType.workoutRoute()
+    private static let distances = Set(ActivityType.allCases.compactMap(\.healthDistance)).map { HKQuantityType($0) }
+
+    /// Beyond the measurements themselves: what workouts consist of. Apple Health leaves a value out of a workout
+    /// without access to its kind.
+    private var readTypes: Set<HKObjectType> {
         var read = Set<HKObjectType>(types.compactMap(\.sampleType))
-        read.formUnion([route, HKQuantityType(.distanceCycling), HKQuantityType(.distanceSwimming),
-                        HKQuantityType(.distanceRowing)])
-        // Writing is asked for separately, only when the user turns on saving workouts.
-        try await store.requestAuthorization(toShare: [], read: read)
+        read.formUnion(Self.distances)
+        read.formUnion([HKSeriesType.workoutRoute()] + [.cyclingPower, .cyclingCadence, .runningPower, .swimmingStrokeCount, .flightsClimbed]
+            .map { (type: HKQuantityTypeIdentifier) in HKQuantityType(type) })
+        return read
+    }
+    private var shareTypes: Set<HKSampleType> {
+        Set([.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.activeEnergyBurned)] + Self.distances)
     }
 
-    func requestSharing() async throws {
-        try await store.requestAuthorization(toShare: [.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.activeEnergyBurned),
-                                                       HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling)],
-                                             read: [])
+    func requestAuthorization() async throws {
+        // Writing is asked for separately, only when the user turns on saving workouts.
+        try await store.requestAuthorization(toShare: [], read: readTypes)
+    }
+
+    func requestSharing() async throws { try await store.requestAuthorization(toShare: shareTypes, read: []) }
+
+    /// Whether there is anything the user was never asked about, because this version can use more than the one before.
+    /// Says nothing about the answers, which Apple Health does not tell.
+    func hasMoreToAsk(sharing: Bool) async -> Bool {
+        (try? await store.statusForAuthorizationRequest(toShare: sharing ? shareTypes : [], read: readTypes)) == .shouldRequest
     }
 
     func page(for type: HealthRecordType, since: Date, anchor: Data?, limit: Int) async throws -> HealthPage {

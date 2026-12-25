@@ -43,6 +43,8 @@
 	<string>If you turn on export, Pulse saves workouts you record to Apple Health.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pulse uses your location to map the route, distance and pace of outdoor workouts you start.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Pulse counts your steps during runs, walks and hikes. They stay on this iPhone.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>PulseAppGroup</key>

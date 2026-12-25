@@ -21,6 +21,8 @@ final class HealthController {
     private(set) var lastSync: Date?
     private(set) var lastReport: SyncReport?
     private(set) var exportError: String?
+    /// This version reads more than the user was asked about when connecting.
+    private(set) var canAskForMore = false
     var hasReceivedData: Bool { lastReport?.hasReceivedData == true }
     var emptyMessage: String? {
         guard status == .idle, let lastReport, !lastReport.locked, !hasReceivedData else { return nil }
@@ -67,6 +69,28 @@ final class HealthController {
         }
     }
 
+    /// Asks about what this version can read in addition, then looks at the workouts already imported once more.
+    func askForMore() async {
+        guard let source, let engine, active else { return }
+        let token = generation
+        do {
+            try await source.requestAuthorization()
+            if preferences.exportsWorkouts { try await source.requestSharing() }
+            guard token == generation else { return }
+            try await engine.requestSecondReading()
+            await checkForMore()
+            await sync()
+        } catch {
+            guard token == generation else { return }
+            status = .failed("Pulse couldn’t ask Apple Health. Try again.")
+        }
+    }
+
+    private func checkForMore() async {
+        guard let source else { return }
+        canAskForMore = await source.hasMoreToAsk(sharing: preferences.exportsWorkouts)
+    }
+
     /// Turns on saving workouts to Apple Health. Returns whether the user allowed it.
     func enableExport() async -> Bool {
         guard let source else { return false }
@@ -103,6 +127,7 @@ final class HealthController {
         guard let source, preferences.usesHealthKit, !active else { return }
         active = true
         status = .idle
+        await checkForMore()
         observers.start(source) { [weak self] in await self?.sync(budget: .seconds(18)) }
     }
 
@@ -110,6 +135,7 @@ final class HealthController {
         guard let source else { return }
         generation += 1
         active = false
+        canAskForMore = false
         status = .off
         await engine?.stop()
         await observers.stop(source)

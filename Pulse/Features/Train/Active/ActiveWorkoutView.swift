@@ -121,6 +121,8 @@ struct ActiveWorkoutView: View {
     @ViewBuilder private func layout(_ session: WorkoutSession) -> some View {
         if session.activity == .strength {
             StrengthWorkoutLayout(session: session)
+        } else if session.activity.profile.isDownhill {
+            SnowWorkoutLayout(session: session)
         } else if session.activity.supportsRoute {
             RouteWorkoutLayout(session: session)
         } else {
@@ -175,15 +177,15 @@ private struct RouteWorkoutLayout: View {
                 WorkoutClock(session: session) { HeroNumber(value: $0) }
             }
             LiveHeartRateView(zones: workouts.zones, style: .title)
-            if let line = statusLine { Label(line, systemImage: "location.slash").font(.subheadline).foregroundStyle(Palette.textSecondary) }
-            if !workouts.mapSegments.isEmpty {
-                RouteMap(segments: workouts.mapSegments, isLive: true).equatable()
-                    .frame(height: 210).clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
-            }
+            LocationHint(session: session)
+            LiveMap()
             MetricGrid {
                 LoadMetric(load: workouts.load)
                 LabeledMetric("Climb", session.track.hasAltitude ? formatter.elevation(session.track.elevationGain) : .init(value: "–", unit: ""))
-                LabeledMetric(session.activity.usesSpeed ? "Average speed" : "Average pace", average)
+                if let rate = session.activity.profile.rate { LabeledMetric(rate.averageTitle, average) }
+                if session.activity.profile.metrics.contains(.elevationLoss) {
+                    LabeledMetric("Descent", session.track.hasAltitude ? formatter.elevation(session.track.elevationLoss) : .init(value: "–", unit: ""))
+                }
             }
             if !workouts.splits.isEmpty {
                 VStack(alignment: .leading, spacing: Space.m) {
@@ -197,7 +199,7 @@ private struct RouteWorkoutLayout: View {
     private var pace: some View {
         TimelineView(.periodic(from: session.start, by: 5)) { context in
             let recent = session.isRunning ? session.track.recentPace(at: session.activeTime(at: context.date)) : nil
-            LabeledMetric(session.activity.usesSpeed ? "Speed" : "Pace", recent.map { formatter.rate(secondsPerMeter: $0, for: session.activity) } ?? .init(value: "–", unit: ""), style: .title)
+            LabeledMetric((session.activity.profile.rate ?? .speed).title, recent.map { formatter.rate(secondsPerMeter: $0, for: session.activity) } ?? .init(value: "–", unit: ""), style: .title)
         }
     }
 
@@ -205,14 +207,86 @@ private struct RouteWorkoutLayout: View {
         guard let last = session.track.samples.last, last.distance > 50 else { return .init(value: "–", unit: "") }
         return formatter.rate(secondsPerMeter: last.activeTime / last.distance, for: session.activity)
     }
+}
 
-    private var statusLine: String? {
+private struct LocationHint: View {
+    let session: WorkoutSession
+    @Environment(WorkoutController.self) private var workouts
+
+    var body: some View {
+        if let line { Label(line, systemImage: "location.slash").font(.subheadline).foregroundStyle(Palette.textSecondary) }
+    }
+
+    private var line: String? {
         switch workouts.locationStatus {
         case .denied: "Location is off for Pulse, so only time and heart rate are recorded. You can change this in Settings."
         case .approximate: "Precise location is off, so distance and route are not recorded. You can change this in Settings."
         case .unavailable: "Positions are not available right now. Time and heart rate continue."
         case .searching: session.track.samples.isEmpty ? "Finding your position. Distance starts once it is precise." : "Weak signal. Distance continues when it is back."
         case .off, .tracking: nil
+        }
+    }
+}
+
+private struct LiveMap: View {
+    @Environment(WorkoutController.self) private var workouts
+
+    var body: some View {
+        if !workouts.mapSegments.isEmpty {
+            RouteMap(segments: workouts.mapSegments, isLive: true).equatable()
+                .frame(height: 210).clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
+        }
+    }
+}
+
+/// Metres down first. The way up is counted apart, so a lift never looks like skiing.
+private struct SnowWorkoutLayout: View {
+    let session: WorkoutSession
+    @Environment(WorkoutController.self) private var workouts
+    @Environment(\.metricFormatter) private var formatter
+
+    var body: some View {
+        let snow = workouts.snow
+        VStack(alignment: .leading, spacing: Space.xl) {
+            if let snow, !snow.runs.isEmpty {
+                let descent = formatter.elevation(snow.descent)
+                VStack(alignment: .leading, spacing: 0) {
+                    HeroNumber(value: descent.value, unit: descent.unit).accessibilityLabel("Descent")
+                    Text(moment(snow)).font(.subheadline).foregroundStyle(Palette.textSecondary)
+                }
+                MetricGrid {
+                    LabeledMetric("Runs", value: "\(snow.runs.count)", style: .title)
+                    WorkoutClock(session: session) { LabeledMetric("Time", value: $0, style: .title) }
+                    LabeledMetric("Top speed", snow.maximumSpeed.map(formatter.speed) ?? .init(value: "–", unit: ""), style: .title)
+                    LabeledMetric("Downhill", formatter.distance(snow.distance), style: .title)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    WorkoutClock(session: session) { HeroNumber(value: $0) }
+                    Text(snow?.moment == .onLift ? "On the lift" : "Your first run is counted once you are 25 metres down.").font(.subheadline).foregroundStyle(Palette.textSecondary)
+                }
+            }
+            LiveHeartRateView(zones: workouts.zones, style: .title)
+            LocationHint(session: session)
+            LiveMap()
+            MetricGrid {
+                LoadMetric(load: workouts.load)
+                if let snow, snow.liftTime > 0 { LabeledMetric("Time on lifts", value: MetricFormatter.clock(snow.liftTime)) }
+            }
+            if let runs = snow?.runs, !runs.isEmpty {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    SectionHeader("Runs")
+                    RunTable(runs: runs.reversed())
+                }
+            }
+        }
+    }
+
+    private func moment(_ snow: SnowAnalysis) -> String {
+        switch snow.moment {
+        case .descending: "Down on run \(snow.runs.count)"
+        case .onLift: "Down so far, on the lift"
+        case .between: "Down so far"
         }
     }
 }

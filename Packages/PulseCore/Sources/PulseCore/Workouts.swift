@@ -64,6 +64,13 @@ public struct Workout: Hashable, Sendable, Codable, Identifiable {
         for (metric, value) in details { self[metric] = value }
     }
 
+    /// Seconds per metre while moving in the sport's own way: on the slopes only the way down counts.
+    public var averageRate: Double? {
+        guard let distanceMeters, distanceMeters > 0, activity.profile.rate != nil else { return nil }
+        let time = activity.profile.isDownhill ? self[.descentTime] : activeDuration
+        return time.flatMap { $0 > 0 ? $0 / distanceMeters : nil }
+    }
+
     /// `nil` when it was not measured or entered. Never zero instead.
     public subscript(metric: WorkoutMetric) -> Double? {
         get { details?[metric.rawValue] }

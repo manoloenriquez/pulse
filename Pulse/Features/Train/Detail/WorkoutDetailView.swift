@@ -86,6 +86,9 @@ struct WorkoutDetailView: View {
     }
 
     private func deletionMessage(_ workout: Workout) -> String {
+        if workout.origin == .imported, workout.sourceID == workout.fileSourceID {
+            return "It is removed from Pulse only. You can import the file again. Heart rate stays in your day."
+        }
         if workout.origin == .imported { return "It is removed from Pulse only. The original stays in Apple Health, and Pulse may import it again if you reconnect." }
         return workout.exportedHealthKitID == nil ? "This cannot be undone. Heart rate stays in your day."
             : "This cannot be undone. The copy in Apple Health stays there until you delete it in the Health app."
@@ -149,7 +152,7 @@ struct WorkoutReport: View {
     @Environment(HistoryStore.self) private var history
     @Environment(\.metricFormatter) private var formatter
 
-    private var workout: Workout { analysis.workout }
+    private var workout: Workout { analysis.shown }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
@@ -160,6 +163,12 @@ struct WorkoutReport: View {
             }
             if !analysis.bests.isEmpty { BestList(bests: analysis.bests) { analysis.exercises[$0]?.name ?? "Removed exercise" } }
             if !analysis.log.isEmpty { strength }
+            if !analysis.runs.isEmpty {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    SectionHeader("Runs")
+                    RunTable(runs: analysis.runs, timeZone: workout.timeZone)
+                }
+            }
             if !analysis.splits.isEmpty {
                 VStack(alignment: .leading, spacing: Space.m) {
                     SectionHeader("Splits")
@@ -200,7 +209,8 @@ struct WorkoutReport: View {
         case .manual: "Entered by you"
         case .imported: "Imported from \(workout.sourceID == .healthKitMerged ? "Apple Health" : history.sourceName(workout.sourceID))"
         }
-        return kind + origin
+        let file = workout.origin != .imported || workout.sourceID != workout.fileSourceID ? workout.fileSourceID.map { ", completed from \(history.sourceName($0))" } ?? "" : ""
+        return kind + origin + file
     }
 
     private var map: some View {
@@ -217,8 +227,11 @@ struct WorkoutReport: View {
             LabeledMetric("Active time", value: MetricFormatter.clock(workout.activeDuration), style: .title)
             if let meters = workout.distanceMeters, meters > 0 {
                 LabeledMetric("Distance", formatter.distance(meters), style: .title)
-                LabeledMetric(workout.activity.usesSpeed ? "Average speed" : "Average pace", formatter.rate(secondsPerMeter: workout.activeDuration / meters, for: workout.activity))
+                if let rate = workout.averageRate, let style = workout.activity.profile.rate {
+                    LabeledMetric(style.averageTitle, formatter.rate(secondsPerMeter: rate, for: workout.activity))
+                }
             }
+            SportMetrics(workout: workout)
             if !analysis.log.isEmpty {
                 LabeledMetric("Lifted", formatter.format(analysis.log.volumeKilograms, for: .strengthVolume), style: .title)
                 LabeledMetric("Sets", value: "\(analysis.log.completedSetCount)")
@@ -245,7 +258,7 @@ struct WorkoutReport: View {
     private var charts: some View {
         VStack(alignment: .leading, spacing: Space.section) {
             if analysis.speed.count > 2 {
-                chart(workout.activity.usesSpeed ? "Speed" : "Pace", analysis.speed, color: Palette.strain, summary: averageRate, caption: "Higher is faster") {
+                chart((workout.activity.profile.rate ?? .speed).title, analysis.speed, color: Palette.strain, summary: averageRate, caption: "Higher is faster") {
                     $0 > 0.05 ? formatter.rate(secondsPerMeter: 1 / $0, for: workout.activity).value : "–"
                 }
             }
@@ -253,16 +266,17 @@ struct WorkoutReport: View {
                 chart("Heart rate", analysis.heartRate, color: Palette.heart, summary: workout.averageHeartRate.map { "\(Int($0.rounded())) bpm" } ?? "", caption: "Average") { "\(Int($0.rounded()))" }
             }
             if analysis.elevation.count > 2 {
-                chart("Elevation", analysis.elevation, color: Palette.textSecondary, summary: workout.elevationGainMeters.map { formatter.elevation($0).joined } ?? "", caption: "Total climb") {
+                chart("Elevation", analysis.elevation, color: Palette.textSecondary, summary: (isDownhill ? workout[.elevationLoss] : workout.elevationGainMeters).map { formatter.elevation($0).joined } ?? "", caption: isDownhill ? "Total descent" : "Total climb") {
                     formatter.elevation($0).value
                 }
             }
         }
     }
 
+    private var isDownhill: Bool { workout.activity.profile.isDownhill }
+
     private var averageRate: String {
-        guard let meters = workout.distanceMeters, meters > 0 else { return "" }
-        return formatter.rate(secondsPerMeter: workout.activeDuration / meters, for: workout.activity).joined
+        workout.averageRate.map { formatter.rate(secondsPerMeter: $0, for: workout.activity).joined } ?? ""
     }
 
     private func chart(_ title: String, _ points: [WorkoutAnalysis.Point], color: Color, summary: String, caption: String, format: @escaping (Double) -> String) -> some View {

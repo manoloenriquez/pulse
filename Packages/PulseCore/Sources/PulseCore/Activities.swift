@@ -110,7 +110,7 @@ extension ActivityType {
                 $0.minimumStep = minimumStep
             }
         }
-        let swim: [WorkoutMetric] = [.laps, .poolLength, .strokes]
+        let swim: [WorkoutMetric] = [.lengths, .poolLength, .strokes]
         let snow: [WorkoutMetric] = [.runs, .elevationLoss, .maximumSpeed, .descentTime, .liftTime]
 
         return switch self {
@@ -132,7 +132,7 @@ extension ActivityType {
         case .strength: make("Strength", "dumbbell", .gym)
         case .crossTraining: make("Cross training", "figure.cross.training", .gym, [.rounds])
         case .hiit: make("HIIT", "figure.highintensity.intervaltraining", .gym, [.rounds])
-        case .rowing: make("Rowing machine", "figure.rower", .gym, [.strokeRate, .averagePower, .strokes], moving(.per500, route: false))
+        case .rowing: make("Rowing", "figure.rower", .gym, [.strokeRate, .averagePower, .strokes], moving(.per500, route: false))
         case .elliptical: make("Elliptical", "figure.elliptical", .gym, [.averageCadence, .averagePower]) { $0.hasDistance = true }
         case .stairClimbing: make("Stair climber", "figure.stair.stepper", .gym, [.floors, .averageCadence])
         case .jumpRope: make("Jump rope", "figure.jumprope", .gym, [.jumps])
@@ -195,7 +195,7 @@ extension ActivityType {
 public enum WorkoutMetric: String, Sendable, CaseIterable, Hashable, Identifiable {
     case steps, averageCadence, cyclingCadence, strokeRate, averagePower, maximumSpeed
     case elevationLoss, runs, descentTime, liftTime
-    case laps, poolLength, strokes, floors, rounds, jumps, waves
+    case laps, lengths, poolLength, strokes, floors, rounds, jumps, waves
     case setsWon, setsLost, gamesWon, gamesLost, goals, points, golfStrokes, holes, routesClimbed
 
     public enum Unit: Sendable, Hashable {
@@ -217,6 +217,7 @@ public enum WorkoutMetric: String, Sendable, CaseIterable, Hashable, Identifiabl
         case .descentTime: "Time downhill"
         case .liftTime: "Time on lifts"
         case .laps: "Laps"
+        case .lengths: "Lengths"
         case .poolLength: "Pool length"
         case .strokes: "Strokes"
         case .floors: "Floors"
@@ -248,6 +249,9 @@ public enum WorkoutMetric: String, Sendable, CaseIterable, Hashable, Identifiabl
         default: .count
         }
     }
+
+    /// Worked out from a recording. Nobody types this in.
+    public var isMeasured: Bool { unit == .seconds }
 
     /// Zero is a result, such as no goals, and not a missing measurement.
     public var allowsZero: Bool {
