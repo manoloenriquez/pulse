@@ -115,6 +115,23 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Findings"].waitForExistence(timeout: 15))
     }
 
+    func testSensorCanBeDisconnectedAndFoundAgain() {
+        let app = XCUIApplication.pulse(demo: true, open: "pulse://device")
+        XCTAssertTrue(app.buttons["Disconnect"].waitForExistence(timeout: 90))
+        app.buttons["Disconnect"].tap()
+        XCTAssertTrue(app.buttons["Connect"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Connect"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Disconnect"].waitForExistence(timeout: 20))
+    }
+
+    func testBluetoothProblemsAreExplained() {
+        for (scenario, text) in [("accessDenied", "Bluetooth access is off"), ("bluetoothOff", "Bluetooth is off")] {
+            let app = XCUIApplication.pulse(demo: true, open: "pulse://device", scenario: scenario)
+            XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: 90), scenario)
+            capture(app, "device-\(scenario)")
+        }
+    }
+
     func testDemoCanBeLeftFromTheBanner() {
         let app = XCUIApplication.pulse(demo: true)
         let leave = app.buttons["Leave demo"].firstMatch

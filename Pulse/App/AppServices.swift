@@ -30,7 +30,7 @@ final class AppServices {
         self.database = database
         coordinator = RollupCoordinator(database: database)
         refresher = SummaryRefresher(database: database, coordinator: coordinator)
-        provider = isDemo ? SimulatedWearableProvider(scenario: .steady, seed: 11) : BluetoothWearableProvider()
+        provider = isDemo ? SimulatedWearableProvider(scenario: preferences.demoScenario, seed: 11) : BluetoothWearableProvider()
         recorder = RecordingService(database: database, provider: provider)
         history = HistoryStore(database: database, now: now)
         live = LiveMonitor(provider: provider)

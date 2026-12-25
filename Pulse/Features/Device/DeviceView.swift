@@ -28,6 +28,7 @@ struct DeviceView: View {
                     scanning
                     if !others.isEmpty { knownDevices }
                     mode
+                    if services?.isDemo == true { DemoSensorPicker() }
                     NavigationLink("Connection details for support") { DiagnosticsView() }
                         .font(.subheadline.weight(.medium)).frame(minHeight: 44)
                 }
@@ -334,5 +335,59 @@ struct DiagnosticsView: View {
         .navigationTitle("Connection details").navigationBarTitleDisplayMode(.inline)
         .toolbar { if let report { ToolbarItem(placement: .primaryAction) { ShareLink(item: report) } } }
         .task { report = await live.provider.diagnostics().text }
+    }
+}
+
+/// Lets the demo show every situation a real sensor can bring about, without owning one.
+private struct DemoSensorPicker: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Preferences.self) private var preferences
+
+    var body: some View {
+        DetailSection(title: "Try another situation") {
+            VStack(alignment: .leading, spacing: Space.s) {
+                Picker("Simulated sensor", selection: Binding { preferences.demoScenario } set: { choice in Task { await model.setDemoScenario(choice) } }) {
+                    ForEach(SimulationScenario.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().tint(Palette.textPrimary).frame(minHeight: 44)
+                .accessibilityLabel("Simulated sensor").accessibilityIdentifier("device.scenario")
+                Text(preferences.demoScenario.explanation).font(.footnote).foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+extension SimulationScenario {
+    var title: String {
+        switch self {
+        case .steady: "Resting with a good signal"
+        case .workout: "During a workout"
+        case .heartRateOnly: "Watch without heartbeat intervals"
+        case .contactLoss: "Loose strap"
+        case .dropouts: "Going out of range"
+        case .silent: "WHOOP that sends nothing"
+        case .malformedPackets: "Damaged data"
+        case .batteryDecline: "Battery running low"
+        case .unsupportedDevice: "Not a heart rate sensor"
+        case .bluetoothOff: "Bluetooth switched off"
+        case .accessDenied: "Bluetooth not allowed"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .steady: "Heart rate around 60 with every heartbeat interval."
+        case .workout: "Five minutes of warm-up, ten hard minutes, then recovery."
+        case .heartRateOnly: "Heart rate works, HRV does not. Many watches broadcast like this."
+        case .contactLoss: "Skin contact is lost for 30 seconds every 3 minutes."
+        case .dropouts: "The connection breaks after 90 seconds and returns 40 seconds later."
+        case .silent: "It connects, then sends no heart rate. A band behaves like this when its broadcast is off."
+        case .malformedPackets: "Every tenth packet is damaged and is left out."
+        case .batteryDecline: "The battery starts at 24 percent and falls quickly."
+        case .unsupportedDevice: "It connects but offers no heart rate."
+        case .bluetoothOff: "What you see when Bluetooth is off on your iPhone."
+        case .accessDenied: "What you see when Pulse may not use Bluetooth."
+        }
     }
 }

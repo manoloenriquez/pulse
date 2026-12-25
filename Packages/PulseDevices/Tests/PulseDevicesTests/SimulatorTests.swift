@@ -232,6 +232,16 @@ struct SimulatorTests {
         #expect(await play(scenario, seconds: 500, seed: 8).updates != first)
     }
 
+    @Test(arguments: [(SimulationScenario.bluetoothOff, ConnectionState.bluetoothOff), (.accessDenied, .unauthorized)])
+    func showsWhyItCannotConnect(_ scenario: SimulationScenario, _ expected: ConnectionState) async {
+        let provider = SimulatedWearableProvider(scenario: scenario, startDate: start, pace: .manual)
+        await provider.connect(to: provider.deviceID)
+        await provider.advance(by: 60)
+        let snapshot = await provider.snapshot()
+        #expect(snapshot.connection == expected)
+        #expect(!Troubleshooter.advice(for: snapshot).isEmpty)
+    }
+
     @Test func slicingTimeChangesNothing() async {
         let whole = await play(.dropouts, seconds: 300).updates
         let sliced = await collect(SimulatedWearableProvider(scenario: .dropouts, seed: 7, startDate: start, pace: .manual)) { provider in

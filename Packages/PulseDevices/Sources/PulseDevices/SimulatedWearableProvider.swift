@@ -40,8 +40,8 @@ public actor SimulatedWearableProvider: WearableProvider {
         session = WearableSession(configuration: .init(
             origin: .simulation, fixedKind: .simulated, identifiers: .seeded(generator.next()),
             jitterSeed: generator.next()))
-        // A simulation needs no permission.
-        _ = session.handle(.link(.authorizationChanged(.allowed)), at: startDate)
+        // A simulation needs no permission, but can show what happens without one.
+        _ = session.handle(.link(.authorizationChanged(scenario == .accessDenied ? .denied : .allowed)), at: startDate)
     }
 
     deinit { runner?.cancel() }
@@ -115,7 +115,7 @@ public actor SimulatedWearableProvider: WearableProvider {
     private func activate() {
         guard !isActive else { return }
         isActive = true
-        apply(session.handle(.link(.powerChanged(.on)), at: date))
+        apply(session.handle(.link(.powerChanged(scenario == .bluetoothOff ? .off : .on)), at: date))
     }
 
     private func run(until end: Double) {

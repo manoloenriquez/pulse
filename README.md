@@ -19,6 +19,7 @@ You need a Mac with Xcode 27 or later. The simulator needs no Apple account.
 2. Choose the **Pulse Demo** scheme and an iPhone simulator, then press Run.
 
 The demo fills a separate database with four months of simulated data and connects a simulated sensor.
+Under **Sensor > Try another situation** it can lose contact, go out of range, send nothing or have Bluetooth denied.
 Bluetooth does not exist in the simulator, so real sensors need a real iPhone.
 
 ## Install on your iPhone

@@ -18,6 +18,10 @@ public enum SimulationScenario: String, Hashable, Sendable, CaseIterable, Codabl
     case batteryDecline
     /// Connects, but has no Heart Rate Service.
     case unsupportedDevice
+    /// The phone's Bluetooth is switched off.
+    case bluetoothOff
+    /// The user did not allow Bluetooth.
+    case accessDenied
 }
 
 /// A heart that beats in virtual time. Reproducible for a given seed.

@@ -19,16 +19,16 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 - [x] Onboarding
 - [x] Today, customisation
 - [x] Health, metric details, sleep, recovery, strain, energy, stress, heart rate
-- [x] Sensor, troubleshooting, connection report
+- [x] Sensor, troubleshooting, connection report, simulated sensor situations in the demo
 - [x] Settings
 - [ ] Train: cardio, strength, history, records
-- [ ] Journal, Trends, insights, reports
+- [x] Journal, Trends, insights, reports
 
 ## System
 - [~] Widgets
 - [ ] Live Activity
 - [~] App Intents
-- [ ] Notifications
+- [~] Notifications (planning tested, delivery not)
 - [x] App lock
 
 ## Quality

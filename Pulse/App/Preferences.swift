@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PulseCore
+import PulseDevices
 import SwiftUI
 
 enum Appearance: String, CaseIterable, Codable {
@@ -50,6 +51,8 @@ final class Preferences {
 
     var hasCompletedOnboarding: Bool { didSet { defaults.set(hasCompletedOnboarding, forKey: "onboarding.completed") } }
     var isDemo: Bool { didSet { defaults.set(isDemo, forKey: "mode.demo") } }
+    /// How the simulated sensor behaves in the demo.
+    var demoScenario: SimulationScenario { didSet { defaults.set(demoScenario.rawValue, forKey: "demo.scenario") } }
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
     var isAppLockEnabled: Bool { didSet { defaults.set(isAppLockEnabled, forKey: "lock.enabled") } }
     var showsHealthOnLockScreen: Bool { didSet { defaults.set(showsHealthOnLockScreen, forKey: "lockscreen.values") } }
@@ -69,6 +72,7 @@ final class Preferences {
         self.defaults = defaults
         hasCompletedOnboarding = defaults.bool(forKey: "onboarding.completed")
         isDemo = defaults.bool(forKey: "mode.demo")
+        demoScenario = defaults.string(forKey: "demo.scenario").flatMap(SimulationScenario.init) ?? .steady
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .dark
         isAppLockEnabled = defaults.bool(forKey: "lock.enabled")
         showsHealthOnLockScreen = defaults.bool(forKey: "lockscreen.values")
@@ -86,13 +90,14 @@ final class Preferences {
     }
 
     func reset() {
-        for key in ["onboarding.completed", "mode.demo", "appearance", "lock.enabled", "lockscreen.values", "healthkit.enabled",
+        for key in ["onboarding.completed", "mode.demo", "demo.scenario", "appearance", "lock.enabled", "lockscreen.values", "healthkit.enabled",
                     "healthkit.export", "today.compact", "today.sections", "today.hidden", "today.pinned", "notifications", "retention.days"] {
             defaults.removeObject(forKey: key)
         }
         let fresh = Preferences(defaults: defaults)
         hasCompletedOnboarding = false
         isDemo = false
+        demoScenario = .steady
         appearance = fresh.appearance
         isAppLockEnabled = false
         showsHealthOnLockScreen = false

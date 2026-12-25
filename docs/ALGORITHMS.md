@@ -281,6 +281,9 @@ with yesterday, falling back to today's strongest term. Other rules address unav
 a future suggested bedtime, heart rate coverage below 55% and an available load target. Pass the local zone
 for bedtime display, otherwise GMT is used. No rule identifies a disease or prescribes treatment.
 
+The app shows these in priority order after moving up the kinds that match the user's goals (`Coach.recommendations`).
+Goals change the order only, never whether a rule applies.
+
 Reports use ISO Monday–Sunday weeks and full calendar months with the immediately preceding week or month.
 For each scalar, show means and observed-day counts. Only show the difference when at least half of each
 period has data for that metric. Each day shows available metrics and recorded HR coverage when available.

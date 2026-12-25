@@ -1,7 +1,9 @@
 import Foundation
 import OSLog
 import PulseCore
+import PulseDevices
 import PulseServices
+import PulseStore
 import UIKit
 import WidgetKit
 
@@ -47,6 +49,7 @@ final class AppModel {
             preferences.isDemo = true
             preferences.hasCompletedOnboarding = true
         }
+        if arguments.isUITesting { preferences.demoScenario = arguments.scenario ?? .steady }
         if let appearance = arguments.appearance { preferences.appearance = appearance }
         notifications = NotificationScheduler(preferences: preferences)
         if let link = arguments.link { router.open(link) }
@@ -63,6 +66,13 @@ final class AppModel {
         if isDemo { preferences.hasCompletedOnboarding = true }
         router.reset()
         await open(isDemo: isDemo)
+    }
+
+    /// Starts the demo again with a sensor that behaves differently. History stays as it is.
+    func setDemoScenario(_ scenario: SimulationScenario) async {
+        guard preferences.isDemo, scenario != preferences.demoScenario else { return }
+        preferences.demoScenario = scenario
+        await open(isDemo: true)
     }
 
     func finishOnboarding() {
@@ -125,7 +135,7 @@ final class AppModel {
             self.services = services
             await services.connectDemoSensor()
             phase = preferences.hasCompletedOnboarding ? .ready : .onboarding
-            watchForWidgets(services.history)
+            watchForWidgets(services.database)
             if let days = preferences.rawRetentionDays, !isDemo {
                 try await services.database.trimRawData(olderThan: days, now: services.now())
             }
@@ -137,14 +147,14 @@ final class AppModel {
 
     // MARK: - Widgets
 
-    private func watchForWidgets(_ history: HistoryStore) {
+    private func watchForWidgets(_ database: PulseDatabase) {
         publisher = Task { [weak self] in
-            while !Task.isCancelled {
-                self?.publishWidgets()
-                await withCheckedContinuation { continuation in
-                    withObservationTracking { _ = history.revision } onChange: { continuation.resume() }
-                }
+            self?.publishWidgets()
+            for await domains in database.changes() where !domains.isDisjoint(with: [.summaries, .journal, .workouts]) {
+                // The history store reads the same change first.
                 try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                self?.publishWidgets()
             }
         }
     }
@@ -175,6 +185,7 @@ struct LaunchArguments {
     var resetsState = false
     var appearance: Appearance?
     var link: DeepLink?
+    var scenario: SimulationScenario?
 
     static var current: LaunchArguments { LaunchArguments(ProcessInfo.processInfo.arguments) }
 
@@ -187,6 +198,7 @@ struct LaunchArguments {
             arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         }
         appearance = value("-appearance").flatMap(Appearance.init)
+        scenario = value("-sensor").flatMap(SimulationScenario.init)
         link = value("-open").flatMap(URL.init(string:)).flatMap(DeepLink.init)
         #endif
     }

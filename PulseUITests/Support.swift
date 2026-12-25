@@ -3,12 +3,13 @@ import XCTest
 extension XCUIApplication {
     /// The app with its own preferences and files. `reset` starts from nothing.
     static func pulse(demo: Bool = false, reset: Bool = false, appearance: String = "dark", open link: String? = nil,
-                      textSize: String? = nil) -> XCUIApplication {
+                      textSize: String? = nil, scenario: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting", "-appearance", appearance]
         if demo { app.launchArguments.append("-demo") }
         if reset { app.launchArguments.append("-resetState") }
         if let link { app.launchArguments += ["-open", link] }
+        if let scenario { app.launchArguments += ["-sensor", scenario] }
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launch()
         return app
