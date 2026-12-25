@@ -1,0 +1,65 @@
+#if DEBUG
+import Foundation
+import PulseCore
+import PulseServices
+import PulseStore
+
+/// Launch arguments that open the demo in a given state, for screenshots and UI tests:
+/// `-workout run|paused|strength|rest|hiit|stale`, `-review`, `-train history|records|run|strength|imported|exercise:<id>`.
+enum TrainStage {
+    private static func value(_ name: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("-demo"), let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
+    static var showsReview: Bool { ProcessInfo.processInfo.arguments.contains("-review") }
+
+    static func session(now: Date, database: PulseDatabase, reference: StrengthReference) async -> WorkoutSession? {
+        let zone = TimeZone.current.identifier
+        switch value("-workout") {
+        case "run"?, "paused"?:
+            var session = WorkoutSession(activity: .outdoorRun, start: now.addingTimeInterval(-1_570), timeZoneIdentifier: zone)
+            for second in 0..<1_570 {
+                let date = session.start.addingTimeInterval(Double(second))
+                if second == 700 { session.pause(at: date) }
+                if second == 760 { session.resume(at: date) }
+                session.add(SimulatedLocationSource.point(at: date, activity: .outdoorRun))
+            }
+            if value("-workout") == "paused" { session.pause(at: now) }
+            return session
+        case "strength"?, "rest"?:
+            guard let template = try? await database.templates().first(where: { $0.name == "Push" }) else { return nil }
+            await reference.loadLibrary()
+            await reference.loadPrevious(template.entries.map(\.exerciseID), excluding: nil, before: now)
+            var session = WorkoutSession(activity: .strength, title: template.name, start: now.addingTimeInterval(-1_020), timeZoneIdentifier: zone,
+                                         strength: StrengthLog(template: template, previous: reference.previous), templateID: template.id)
+            for (index, id) in session.strength.performanceOrder.prefix(4).enumerated() {
+                session.completeSet(id, at: now.addingTimeInterval(Double(index - 3) * 200 - 20))
+            }
+            if value("-workout") == "strength" { session.endRest() }
+            return session
+        case "hiit"?:
+            return WorkoutSession(activity: .hiit, start: now.addingTimeInterval(-1_130), timeZoneIdentifier: zone)
+        default: return nil
+        }
+    }
+
+    /// Where the Train tab goes first.
+    static func route(among workouts: [Workout]) -> Route? {
+        func first(_ matches: (Workout) -> Bool) -> Route? { workouts.first(where: matches).map { .workout($0.id) } }
+        return switch value("-train") {
+        case "history"?: .workoutHistory
+        case "records"?: .records
+        case "run"?: first { $0.activity == .outdoorRun }
+        case "strength"?: first { $0.activity == .strength }
+        case "imported"?: first { $0.origin == .imported }
+        case let name? where name.hasPrefix("exercise:"): .exercise(String(name.dropFirst(9)))
+        default: nil
+        }
+    }
+
+    /// `-train edit|manual|library` opens a sheet instead.
+    static var sheet: String? { value("-train") }
+}
+#endif

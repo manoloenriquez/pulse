@@ -1,16 +1,475 @@
 import Foundation
+import OSLog
 import PulseCore
+import PulseDevices
+import PulseMetrics
+import PulseServices
 import PulseStore
 
 /// The workout in progress, if any.
+///
+/// Owns the running session, feeds it with positions and readings, and saves it after every change so that
+/// nothing is lost if iOS closes the app.
 @Observable
 final class WorkoutController {
-    var isActive: Bool { false }
+    /// A finished workout that has not been stored yet.
+    struct Draft: Identifiable, Hashable {
+        var workout: Workout
+        var sets: [ExerciseSet]
+        var route: [RoutePoint]
+        var strength: StrengthLog
+        var templateID: UUID?
+        var id: UUID { workout.id }
+    }
+
+    private static let log = Logger(subsystem: "Pulse", category: "workout")
+    private static let saveInterval: Duration = .seconds(15)
+
+    let reference: StrengthReference
+    let restNotifier: RestNotifier
+
+    private(set) var session: WorkoutSession?
+    /// Found after a long absence. The user decides whether it is finished or discarded.
+    private(set) var unfinished: WorkoutSession?
+    private(set) var locationStatus = WorkoutLocationStatus.off
+    /// Strain so far. `nil` without heart rate or without a complete profile.
+    private(set) var load: StrainScore?
+    private(set) var zones: HeartRateZones?
+    /// The line on the live map. Refreshed every few seconds, not with every point.
+    private(set) var mapSegments: [[RoutePoint]] = []
+    private(set) var splits: [Split] = []
+    /// Changes when a rest runs out while the app is open.
+    private(set) var restsFinished = 0
+    /// True while the session cannot be written to disk.
+    private(set) var isSaveFailing = false
+
+    var isActive: Bool { session != nil }
+
+    @ObservationIgnored private let database: PulseDatabase
+    @ObservationIgnored private let live: LiveMonitor
+    @ObservationIgnored private let history: HistoryStore
+    @ObservationIgnored private let health: HealthController
+    @ObservationIgnored private let preferences: Preferences
+    @ObservationIgnored private let locations: any WorkoutLocationSource
+    @ObservationIgnored private let activityController = WorkoutLiveActivityController()
+
+    @ObservationIgnored private var liveLoad: LiveLoad?
+    @ObservationIgnored private var lastReading: (bpm: Double, date: Date)?
+    @ObservationIgnored private var lastMapRefresh = Date.distantPast
+    @ObservationIgnored private var readings: Task<Void, Never>?
+    @ObservationIgnored private var positions: Task<Void, Never>?
+    @ObservationIgnored private var heartbeat: Task<Void, Never>?
+    @ObservationIgnored private var restWatch: Task<Void, Never>?
+    @ObservationIgnored private var writer: Task<Void, Never>?
+    /// Set while the saved session is being removed, so that a late write cannot bring it back.
+    @ObservationIgnored private var isEnding = false
+
+    convenience init(database: PulseDatabase, live: LiveMonitor, history: HistoryStore, health: HealthController,
+                     preferences: Preferences, isDemo: Bool) {
+        self.init(database: database, live: live, history: history, health: health, preferences: preferences,
+                  locations: isDemo ? SimulatedLocationSource() : SystemLocationSource())
+    }
 
     init(database: PulseDatabase, live: LiveMonitor, history: HistoryStore, health: HealthController,
-         preferences: Preferences, isDemo: Bool) {}
+         preferences: Preferences, locations: any WorkoutLocationSource) {
+        self.database = database
+        self.live = live
+        self.history = history
+        self.health = health
+        self.preferences = preferences
+        self.locations = locations
+        reference = StrengthReference(database: database)
+        restNotifier = RestNotifier(preferences: preferences)
+    }
+
+    isolated deinit {
+        for task in [readings, positions, heartbeat, restWatch] { task?.cancel() }
+    }
+
+    private var now: Date { history.currentDate }
+
+    // MARK: - Recovery
 
     /// Picks up a session that was running when the app was closed.
-    func restore() async {}
-    func persist() async {}
+    func restore() async {
+        guard session == nil else { return }
+        await reference.loadLibrary()
+        #if DEBUG
+        if let staged = await TrainStage.session(now: now, database: database, reference: reference) { return await begin(staged) }
+        #endif
+        do {
+            guard let data = try await database.activeSession() else { return activityController.end() }
+            let stored = try StoredWorkoutSession(data: data).session
+            guard stored.isRunning || stored.isPaused else { return try await clear() }
+            if stored.isStale(at: now) {
+                activityController.end()
+                unfinished = stored
+            } else {
+                await begin(stored, isResuming: true)
+            }
+        } catch {
+            activityController.end()
+            Self.log.error("Could not restore the workout: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Continues the recovered session. The time nobody was recording becomes a pause.
+    func continueUnfinished() async {
+        guard var stored = unfinished else { return }
+        unfinished = nil
+        stored.pause(at: stored.lastActivity)
+        stored.resume(at: now)
+        await begin(stored, isResuming: true)
+    }
+
+    func draftFromUnfinished() -> Draft? {
+        guard var stored = unfinished else { return nil }
+        stored.finish(at: stored.lastActivity)
+        return Self.draft(stored)
+    }
+
+    // MARK: - Starting
+
+    func start(_ activity: ActivityType, title: String? = nil) async {
+        await begin(WorkoutSession(activity: activity, title: title, start: now, timeZoneIdentifier: zoneIdentifier))
+    }
+
+    func start(template: WorkoutTemplate) async {
+        await prepareReference(template.entries.map(\.exerciseID))
+        let log = StrengthLog(template: template, previous: reference.previous)
+        await begin(WorkoutSession(activity: .strength, title: template.name, start: now, timeZoneIdentifier: zoneIdentifier, strength: log, templateID: template.id))
+    }
+
+    /// Starts the same kind of workout again. Strength sessions bring their exercises and last loads.
+    func start(repeating workout: Workout) async {
+        var log = StrengthLog()
+        if workout.activity == .strength, let sets = try? await database.sets(for: workout.id) {
+            log = StrengthLog(sets: sets).repeated()
+            await prepareReference(log.items.map(\.exerciseID))
+        }
+        await begin(WorkoutSession(activity: workout.activity, title: workout.title, start: now, timeZoneIdentifier: zoneIdentifier, strength: log))
+    }
+
+    private var zoneIdentifier: String { history.timeline.timeZone(at: now).identifier }
+
+    private func prepareReference(_ ids: [String]) async {
+        await reference.loadLibrary()
+        await reference.loadPrevious(ids, excluding: nil, before: now)
+    }
+
+    private func begin(_ new: WorkoutSession, isResuming: Bool = false) async {
+        guard session == nil else { return }
+        session = new
+        unfinished = nil
+        if reference.exercises.isEmpty { await reference.loadLibrary() }
+        await reference.loadPrevious(new.strength.items.map(\.exerciseID), excluding: nil, before: new.start)
+        await prepareLoad(for: new)
+        refreshMap(force: true)
+        listenToReadings()
+        updatePositions()
+        startHeartbeat()
+        watchRest()
+        let state = activityState(at: now)
+        if isResuming {
+            activityController.resume(title: new.displayTitle, symbolName: new.activity.symbolName, state: state, at: now)
+        } else {
+            activityController.start(title: new.displayTitle, symbolName: new.activity.symbolName, state: state, at: now)
+        }
+        if new.activity == .strength { await restNotifier.refresh() }
+        await persist()
+    }
+
+    /// Resting heart rate from today, or the most recent day that has one.
+    private func prepareLoad(for session: WorkoutSession) async {
+        let resting = history.recent.last { $0.values[.restingHeartRate] != nil }?.values[.restingHeartRate]
+        zones = HeartRateZoneModel.zones(profile: history.profile, restingHeartRate: resting, on: session.start)
+        liveLoad = zones.map { LiveLoad(zones: $0, sex: history.profile.sex) }
+        guard now.timeIntervalSince(session.start) > 60 else { return }
+        let span = DateInterval(start: session.start, end: now)
+        do {
+            let minutes = try await database.heartRateMinutes(in: DateInterval(start: span.start.addingTimeInterval(-60), end: span.end), priority: history.priority)
+            liveLoad?.seed(minutes: minutes, in: span, pauses: session.pauses)
+            load = liveLoad?.score
+        } catch { Self.log.error("Stored heart rate not loaded: \(error.localizedDescription, privacy: .public)") }
+    }
+
+    // MARK: - While it runs
+
+    func pause() {
+        session?.pause(at: now)
+        changed(isUrgent: true)
+        updatePositions()
+    }
+
+    func resume() {
+        session?.resume(at: now)
+        changed(isUrgent: true)
+        updatePositions()
+    }
+
+    func rename(_ title: String) {
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        session?.title = text.isEmpty ? nil : text
+        changed()
+    }
+
+    private func changed(isUrgent: Bool = false) {
+        activityController.update(activityState(at: now), at: now, isUrgent: isUrgent)
+        save()
+    }
+
+    private func listenToReadings() {
+        readings?.cancel()
+        let updates = live.provider.updates()
+        readings = Task { [weak self] in
+            for await update in updates {
+                guard case .heartRate(let sample) = update else { continue }
+                self?.receive(sample)
+            }
+        }
+    }
+
+    private func receive(_ sample: HeartRateSample) {
+        guard let session, sample.quality != .suspect, sample.timestamp >= session.start else { return }
+        lastReading = (sample.bpm, sample.timestamp)
+        if session.isRunning {
+            liveLoad?.add(bpm: sample.bpm, at: sample.timestamp, sourceID: sample.sourceID, pauses: session.pauses)
+            let score = liveLoad?.score
+            // The screen shows whole numbers; anything finer would only cause needless redraws.
+            if score?.score.rounded() != load?.score.rounded() || load == nil { load = score }
+        }
+        activityController.update(activityState(at: now), at: now)
+    }
+
+    /// GPS runs only during an outdoor workout that is not paused.
+    private func updatePositions() {
+        positions?.cancel()
+        positions = nil
+        guard let session, session.activity.supportsRoute, session.isRunning else {
+            if locationStatus != .denied { locationStatus = .off }
+            return
+        }
+        let events = locations.events(for: session.activity)
+        positions = Task { [weak self] in
+            for await event in events {
+                guard !Task.isCancelled, let self else { return }
+                switch event {
+                case .status(let status): if status != locationStatus { locationStatus = status }
+                case .point(let point): receive(point)
+                }
+            }
+        }
+    }
+
+    private func receive(_ point: RoutePoint) {
+        let outcome = session?.add(point)
+        if case .ignored(.inaccurate)? = outcome {
+            if session?.track.samples.isEmpty == true, locationStatus != .searching { locationStatus = .searching }
+            return
+        }
+        if outcome != nil, locationStatus != .tracking { locationStatus = .tracking }
+        guard outcome == .added else { return }
+        refreshMap()
+        activityController.update(activityState(at: now), at: now)
+    }
+
+    private func refreshMap(force: Bool = false) {
+        guard let session, session.activity.supportsRoute, force || now.timeIntervalSince(lastMapRefresh) >= 4 else { return }
+        lastMapRefresh = now
+        mapSegments = session.track.segments.map { RouteGeometry.thinned($0, to: 600) }
+        splits = session.track.splits(every: history.profile.units.splitMeters)
+    }
+
+    private func startHeartbeat() {
+        heartbeat?.cancel()
+        heartbeat = Task { [weak self] in
+            var beats = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.saveInterval)
+                guard let self, let session else { return }
+                beats += 1
+                // A workout without GPS changes only through taps, which save by themselves.
+                guard !Task.isCancelled, session.activity.supportsRoute || beats.isMultiple(of: 4) else { continue }
+                self.session?.note(now)
+                await persist()
+            }
+        }
+    }
+
+    // MARK: - Strength
+
+    func editStrength(_ change: (inout StrengthLog) -> Void) {
+        session?.editStrength(at: now, change)
+        changed()
+    }
+
+    func completeSet(_ id: UUID) {
+        session?.completeSet(id, at: now)
+        restChanged()
+    }
+
+    func reopenSet(_ id: UUID) {
+        session?.reopenSet(id, at: now)
+        restChanged()
+    }
+
+    func startRest(seconds: TimeInterval) {
+        session?.startRest(seconds: seconds, at: now)
+        restChanged()
+    }
+
+    func adjustRest(by seconds: TimeInterval) {
+        session?.adjustRest(by: seconds, at: now)
+        restChanged()
+    }
+
+    func skipRest() {
+        session?.endRest()
+        restChanged()
+    }
+
+    /// Adds exercises with last time's sets ready to go.
+    func addExercises(_ ids: [String]) async {
+        await reference.loadLibrary()
+        await reference.loadPrevious(ids, excluding: session?.id, before: now)
+        editStrength { log in
+            for id in ids { log.add(.init(exerciseID: id, sets: PreviousPerformance.plan(from: reference.previous[id] ?? []))) }
+        }
+    }
+
+    func replaceExercise(_ item: UUID, with id: String) async {
+        await reference.loadLibrary()
+        await reference.loadPrevious([id], excluding: session?.id, before: now)
+        editStrength { log in
+            let rest = log.item(item)?.restSeconds ?? 120
+            log.replaceItem(item, with: .init(exerciseID: id, restSeconds: rest, sets: PreviousPerformance.plan(from: reference.previous[id] ?? [])))
+        }
+    }
+
+    private func restChanged() {
+        changed(isUrgent: true)
+        watchRest()
+    }
+
+    private func watchRest() {
+        restWatch?.cancel()
+        guard let rest = session?.rest else { return restNotifier.cancel() }
+        let left = rest.remaining(at: now)
+        guard left > 0 else { session?.endRest(); return restNotifier.cancel() }
+        restNotifier.schedule(end: rest.end, nextUp: nextSetText, now: now)
+        restWatch = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(left))) != nil, let self, session?.rest?.end == rest.end else { return }
+            session?.endRest()
+            restsFinished += 1
+            changed(isUrgent: true)
+        }
+    }
+
+    private var nextSetText: String? {
+        guard let log = session?.strength, let id = log.nextSetID, let item = log.item(containing: id), let set = log.set(id) else { return nil }
+        let load = [set.weightKilograms.map { history.formatter.load($0).joined }, set.reps.map { "\($0) reps" }].compactMap(\.self)
+        return ([reference.name(item.exerciseID)] + load).joined(separator: ", ")
+    }
+
+    // MARK: - Finishing
+
+    /// The workout as it would be stored if it ended now. The session keeps running until `save(_:)`, so going back loses nothing.
+    func makeDraft() -> Draft? {
+        guard var finished = session else { return nil }
+        finished.finish(at: now)
+        return Self.draft(finished)
+    }
+
+    private static func draft(_ session: WorkoutSession) -> Draft? {
+        session.workout(sourceID: .derived).map {
+            Draft(workout: $0, sets: session.exerciseSets, route: session.track.points, strength: session.strength, templateID: session.templateID)
+        }
+    }
+
+    /// Stores the workout, ends the session and offers it to Apple Health.
+    func save(_ draft: Draft) async throws {
+        var workout = draft.workout
+        let span = DateInterval(start: workout.start.addingTimeInterval(-60), end: max(workout.end, workout.start))
+        let minutes = try await database.heartRateMinutes(in: span, priority: history.priority)
+        if let summary = minutes.heartRateSummary(in: workout.interval, pauses: workout.pauses) {
+            workout.averageHeartRate = summary.average
+            workout.maximumHeartRate = summary.maximum
+        }
+        // Saving again after a failure repeats the same records and is harmless.
+        try await database.save(workout: workout)
+        if !draft.sets.isEmpty { try await database.save(sets: draft.sets, for: workout.id) }
+        if !draft.route.isEmpty { try await database.append(route: draft.route, to: workout.id) }
+        try await clear()
+        await health.export(workout)
+    }
+
+    func discard() async throws { try await clear() }
+
+    private func clear() async throws {
+        isEnding = true
+        defer { isEnding = false }
+        await writer?.value
+        try await database.saveActiveSession(nil)
+        for task in [readings, positions, heartbeat, restWatch] { task?.cancel() }
+        (readings, positions, heartbeat, restWatch) = (nil, nil, nil, nil)
+        restNotifier.cancel()
+        activityController.end()
+        session = nil
+        unfinished = nil
+        liveLoad = nil
+        lastReading = nil
+        load = nil
+        mapSegments = []
+        splits = []
+        locationStatus = .off
+        isSaveFailing = false
+    }
+
+    // MARK: - Saving
+
+    /// Writes the current state and returns once it is on disk.
+    func persist() async {
+        save()
+        await writer?.value
+    }
+
+    /// Each write waits for the one before it and then takes the newest state, so an old one can never win.
+    private func save() {
+        guard session != nil, !isEnding else { return }
+        writer = Task { [writer] in
+            await writer?.value
+            guard let session else { return }
+            do {
+                try await database.saveActiveSession(Self.encode(session))
+                if isSaveFailing { isSaveFailing = false }
+            } catch {
+                isSaveFailing = true
+                Self.log.error("Could not save the running workout: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    @concurrent private static func encode(_ session: WorkoutSession) async throws -> Data { try StoredWorkoutSession(session).encoded() }
+
+    // MARK: - Lock Screen
+
+    private func activityState(at date: Date) -> WorkoutActivityAttributes.ContentState {
+        guard let session else { return .init(timerStart: date) }
+        var state = WorkoutActivityAttributes.ContentState(timerStart: session.timerStart, pausedElapsed: session.isPaused ? session.activeTime(at: date) : nil)
+        if preferences.showsHealthOnLockScreen, let reading = lastReading, date.timeIntervalSince(reading.date) < WorkoutLiveActivityController.freshness {
+            state.heartRate = Int(reading.bpm.rounded())
+            state.zone = zones?.zone(for: reading.bpm)
+        }
+        if session.activity == .strength {
+            let log = session.strength
+            if let id = log.nextSetID, let item = log.item(containing: id) {
+                state.detail = "Set \(log.completedSetCount + 1) of \(log.setCount), \(reference.name(item.exerciseID))"
+            }
+        } else if session.track.distance > 0 {
+            state.detail = history.formatter.distance(session.track.distance).joined
+        }
+        state.restStartedAt = session.rest?.start
+        state.restEndsAt = session.rest?.end
+        return state
+    }
 }

@@ -8,11 +8,19 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
         /// Non-nil while paused: the frozen active time in seconds.
         var pausedElapsed: TimeInterval?
         /// `nil` when there is no recent reading, or the user hides health data on the Lock Screen.
+        /// Views also drop it once the activity is stale, so an old reading never looks current.
         var heartRate: Int?
         var zone: Int?
-        /// Preformatted secondary value, for example "3.42 km" or "Set 4 · Bench press".
+        /// Preformatted secondary value, for example "3.42 km" or "Set 4 of 12, Bench Press".
         var detail: String?
+        var restStartedAt: Date?
         var restEndsAt: Date?
+
+        /// The span of a rest that has not run out yet.
+        func rest(at date: Date) -> ClosedRange<Date>? {
+            guard let end = restEndsAt, end > date else { return nil }
+            return min(restStartedAt ?? date, end)...end
+        }
     }
 
     var title: String

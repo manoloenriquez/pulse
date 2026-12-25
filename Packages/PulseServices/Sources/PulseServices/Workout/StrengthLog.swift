@@ -171,7 +171,7 @@ public struct StrengthLog: Sendable, Hashable, Codable {
     /// Adds a copy of the last set, ready to be done.
     public mutating func addSet(to item: UUID) {
         guard let index = items.firstIndex(where: { $0.id == item }) else { return }
-        items[index].sets.append(items[index].sets.last?.repeated() ?? Entry())
+        items[index].sets.append(items[index].sets.last?.repeated() ?? Entry(reps: PreviousPerformance.startingReps))
     }
 
     /// Adds a warm-up in front of the working sets, at half the working load.
@@ -335,8 +335,11 @@ public enum PreviousPerformance {
         return same.indices.contains(position) ? same[position] : same.last
     }
 
-    /// Sets for an exercise added during a workout: last time's sets again, or three empty ones.
+    /// Offered when nothing is known about an exercise yet.
+    public static let startingReps = 8
+
+    /// Sets for an exercise added during a workout: last time's sets again, or three without a load.
     public static func plan(from previous: [ExerciseSet]) -> [StrengthLog.Entry] {
-        previous.isEmpty ? (0..<3).map { _ in .init() } : previous.map { .init(kind: $0.kind, weightKilograms: $0.weightKilograms, reps: $0.reps) }
+        previous.isEmpty ? (0..<3).map { _ in .init(reps: startingReps) } : previous.map { .init(kind: $0.kind, weightKilograms: $0.weightKilograms, reps: $0.reps) }
     }
 }
