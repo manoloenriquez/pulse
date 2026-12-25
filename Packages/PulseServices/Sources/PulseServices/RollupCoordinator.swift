@@ -54,10 +54,13 @@ public actor RollupCoordinator {
     }
 
     private func pass(progress: (@Sendable (Double) -> Void)?) async throws {
+        try await database.adoptDayStarts()
         let moment = now()
-        let timeline = try await database.timeZoneTimeline()
+        // In this order: a night that arrives in between moves the days, and then the days marked here are refused below.
+        let marked = try await database.dirtyDays()
+        let timeline = try await database.dayTimeline()
         let today = timeline.day(for: moment)
-        let dirty = try await database.dirtyDays().filter { $0.day <= today }
+        let dirty = marked.filter { $0.day <= today }
 
         // A day that was last calculated while it was still going on. Nothing marks it when it simply ends.
         var unfinished: LocalDay?
@@ -105,7 +108,11 @@ public actor RollupCoordinator {
                                             profile: profile, priority: priority, sources: sources)
             let past = window.days.compactMap { history[$0] }
             let summary = engine.summarize(inputs, history: past)
-            if try await !database.commit(summary: summary, generation: generations[day]) { needsAnotherPass = true }
+            guard try await database.commit(summary: summary, generation: generations[day]) else {
+                // Something arrived for this day. The days after it would build on what was just refused, and all of them are still marked.
+                needsAnotherPass = true
+                return
+            }
             history[day] = summary
             history[day - Self.lookback] = nil
             loadedThrough = day
@@ -148,7 +155,7 @@ public actor RollupCoordinator {
             inputs.sets += try await database.sets(for: workout.id)
         }
 
-        // Overnight vitals start before midnight but belong to the day of waking.
+        // Overnight vitals can begin a moment before the night does.
         let night = main.map { DateInterval(start: $0.start.addingTimeInterval(-60), end: $0.end.addingTimeInterval(60)) }
         for kind in QuantityKind.allCases where kind != .heartRate && kind != .height {
             let isNightly = kind == .respiratoryRate || kind == .wristTemperature

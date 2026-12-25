@@ -34,6 +34,7 @@ final class AppModel {
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private var launchTask: Task<Void, Never>?
     @ObservationIgnored private var publisher: Task<Void, Never>?
+    @ObservationIgnored private var dayChange: Task<Void, Never>?
 
     init(arguments: LaunchArguments = .current) {
         if arguments.isUITesting {
@@ -147,6 +148,18 @@ final class AppModel {
         await services.health.sync()
         try? await services.coordinator.refresh()
         await notifications.reschedule(history: services.history)
+        followDay(services.history)
+    }
+
+    /// Moves an open app on to the next day. iOS only reports midnight, which is not when a day ends here.
+    private func followDay(_ history: HistoryStore) {
+        dayChange?.cancel()
+        dayChange = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(history.todayEnds.timeIntervalSince(history.currentDate), 0) + 1))
+            guard !Task.isCancelled, let self, services?.history === history else { return }
+            dayChange = nil
+            await becameActive()
+        }
     }
 
     /// Runs inside a short background assertion, so the last readings are on disk before iOS suspends the app.

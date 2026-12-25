@@ -159,7 +159,7 @@ public enum EnergyModel {
         let estimate = EnergyEstimate(level: display(level), startingLevel: start, curve: curve, contributions: contributions)
         var notes = ["Energy is a rough estimate in steps of five. Gaps can hide exertion."]
         if zones == nil || buckets.isEmpty { notes.append("Only time awake and naps adjust your starting level.") }
-        if today.sleep.value == nil { notes.append("Without a wake time, the curve starts at midnight.") }
+        if today.sleep.value == nil { notes.append("Without a wake time, the curve starts when the day does.") }
         let startingConfidence = [today.recovery.provenance?.confidence, today.sleep.provenance?.confidence]
             .compactMap { $0 }.min() ?? .low
         let limit = min(confidence(weight), today.strain.provenance?.confidence ?? .low, startingConfidence, .medium)

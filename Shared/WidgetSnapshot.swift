@@ -12,6 +12,8 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     }
 
     var day: String
+    /// When the day ends if no sleep ends it earlier. `nil` in a file from an older version.
+    var expiresAt: Date?
     var updatedAt: Date
     var isDemo: Bool
     /// Set by the user. When false, widgets on the Lock Screen show no values.
@@ -24,6 +26,12 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     var strainTarget: ClosedRange<Double>?
     var recommendation: String
 
+    /// True once a new day has begun, so yesterday's score is never shown as today's.
+    func isOutdated(at date: Date) -> Bool {
+        guard updatedAt != .distantPast else { return false }
+        return expiresAt.map { date >= $0 } ?? true
+    }
+
     static let empty = WidgetSnapshot(
         day: "", updatedAt: .distantPast, isDemo: false, showsOnLockScreen: false,
         recovery: Score(value: nil, note: "Open Pulse to start"), sleep: Score(value: nil, note: "No sleep yet"),
@@ -31,7 +39,7 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
         recommendation: "Open Pulse to set up your data.")
 
     static let sample = WidgetSnapshot(
-        day: "2026-01-15", updatedAt: Date(timeIntervalSince1970: 1_768_460_400), isDemo: true, showsOnLockScreen: true,
+        day: "2026-01-15", expiresAt: .distantFuture, updatedAt: Date(timeIntervalSince1970: 1_768_460_400), isDemo: true, showsOnLockScreen: true,
         recovery: Score(value: 72, note: "Above your normal", lower: 48, upper: 74),
         sleep: Score(value: 84, note: "7h 12m of 7h 50m"), sleepDuration: "7h 12m",
         strain: Score(value: 31, note: "Target 40–58"), strainTarget: 40...58,

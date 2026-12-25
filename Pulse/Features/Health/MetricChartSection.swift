@@ -107,7 +107,7 @@ struct MetricChartSection: View {
     }
 
     private var domain: ClosedRange<Date>? {
-        let interval = history.timeline.interval(for: days)
+        let interval = series?.resolution == .intraday ? history.timeline.interval(for: days) : history.timeline.calendarInterval(for: days)
         return interval.start...max(interval.end, interval.start.addingTimeInterval(1))
     }
 

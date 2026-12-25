@@ -91,6 +91,8 @@ Do this on at least three nights. Do not force quit Pulse before going to sleep.
 - [ ] 6b. The longest gap is shorter than 5 minutes.
 - [ ] 6c. Overnight HRV is calculated and marked as measured from intervals.
 - [ ] 6d. Heart rate at a few points agrees with the Forerunner 965, if you wore it too.
+- [ ] 6e. After midnight and before sleep, Today and the widgets still show the evening's scores. A workout then adds to its strain.
+- [ ] 6f. After waking, once the sleep has arrived, Today shows the new day, and the workout is still on the day before.
 
 | Night | Hours in bed | Hours recorded | Gaps | Longest gap | Links ended | Breaks per hour | iPhone battery used | Band battery used |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

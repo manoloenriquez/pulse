@@ -5,6 +5,9 @@ import Foundation
 /// Days are contiguous and never overlap, including across travel: day `D` begins at the first
 /// instant at which the user's local calendar had reached `D`, and ends when `D + 1` begins.
 /// A westward flight therefore produces one long day, an eastward one a short day.
+///
+/// With ``dayStarts`` a day begins with its night's sleep instead of at midnight. Scores and screens use that kind of day.
+/// Without it, days are calendar days, which is what Apple Health's hourly totals are aligned to.
 public struct TimeZoneTimeline: Sendable, Hashable, Codable {
     public struct Change: Sendable, Hashable, Codable {
         public let from: Date
@@ -20,8 +23,10 @@ public struct TimeZoneTimeline: Sendable, Hashable, Codable {
 
     /// Ascending by `from`. The first change also covers all earlier time.
     public let changes: [Change]
+    public var dayStarts: DayStarts?
 
-    public init(changes: [Change], fallback: TimeZone = .current) {
+    public init(changes: [Change], fallback: TimeZone = .current, dayStarts: DayStarts? = nil) {
+        self.dayStarts = dayStarts
         var merged: [Change] = []
         for change in changes.sorted(by: { $0.from < $1.from })
         where merged.last?.timeZoneIdentifier != change.timeZoneIdentifier {
@@ -32,16 +37,29 @@ public struct TimeZoneTimeline: Sendable, Hashable, Codable {
             : merged
     }
 
-    public init(timeZone: TimeZone) {
-        self.init(changes: [], fallback: timeZone)
+    public init(timeZone: TimeZone, dayStarts: DayStarts? = nil) {
+        self.init(changes: [], fallback: timeZone, dayStarts: dayStarts)
     }
 
     public func timeZone(at date: Date) -> TimeZone {
         (changes.last { $0.from <= date } ?? changes[0]).timeZone
     }
 
-    /// The first instant at which the local calendar had reached `day`.
+    /// The first instant of `day`: when its night began, or midnight for calendar days.
     public func start(of day: LocalDay) -> Date {
+        guard let dayStarts else { return calendarStart(of: day) }
+        if let night = dayStarts.nights[day] { return night }
+        let midnight = calendarStart(of: day)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone(at: midnight)
+        let minutes = dayStarts.fallbackMinutes
+        let usual = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day.start(in: calendar.timeZone))
+        // A day shortened by travel still ends before the next one begins.
+        return min(max(usual ?? midnight, midnight), calendarStart(of: day + 1), dayStarts.nights[day + 1] ?? .distantFuture)
+    }
+
+    /// The first instant at which the local calendar had reached `day`.
+    public func calendarStart(of day: LocalDay) -> Date {
         for (index, change) in changes.enumerated() {
             let segmentStart = index == 0 ? Date.distantPast : change.from
             let segmentEnd = index + 1 < changes.count ? changes[index + 1].from : .distantFuture
@@ -59,6 +77,18 @@ public struct TimeZoneTimeline: Sendable, Hashable, Codable {
     public func interval(for range: DayRange) -> DateInterval {
         let start = start(of: range.first)
         return DateInterval(start: start, end: max(start, self.start(of: range.last + 1)))
+    }
+
+    /// The date on the calendar at `date`, whatever a day means here.
+    public func calendarDay(for date: Date) -> LocalDay {
+        guard dayStarts != nil else { return day(for: date) }
+        return TimeZoneTimeline(changes: changes).day(for: date)
+    }
+
+    /// From the first midnight to the last, for charts with one mark per day.
+    public func calendarInterval(for range: DayRange) -> DateInterval {
+        let start = calendarStart(of: range.first)
+        return DateInterval(start: start, end: max(start, calendarStart(of: range.last + 1)))
     }
 
     /// The day `date` belongs to; always consistent with ``interval(for:)``.

@@ -8,7 +8,7 @@ verify arithmetic and software behavior. They cannot establish clinical validity
 ## Inputs and outputs
 
 `DailyMetricsEngine.summarize(_:history:)` takes one resolved `DayInputs` and ascending earlier summaries,
-one per civil day. The last 60 days suffice. The caller resolves source priority, duplicate samples, time zones
+one per day. The last 60 days suffice. The caller resolves source priority, duplicate samples, time zones
 and day ownership before scoring. Dates are absolute instants. Day intervals are half open and can vary in length.
 Elapsed coverage ends at the earlier of `asOf` and day end. The caller must restrict pre-aggregated quantities
 and single-session readings to data already available at that instant. A quantity has no timestamp left to filter.
@@ -32,6 +32,26 @@ and single-session readings to data already available at that instant. A quantit
   records must be reconciled upstream. Empty strength and nap logs do not create zeros in the scalar map.
 - Unless specified otherwise, confidence from coverage is high at ≥ 80%, medium at ≥ 55%, low below.
   Coverage is the share of relevant inputs present for each model. It is not an accuracy probability.
+
+## Where a day begins
+
+A day is named after the calendar date, but it does not begin at midnight. Day D begins when the night that ends on D begins, and it
+lasts until the next night begins. A workout at 00:30 before going to bed counts for the evening it belongs to. A night, and the heart
+rate and HRV measured in it, counts for the day the person wakes up on. Pulse knows a night only when it is over, so the change
+appears after waking.
+
+- **Which night.** Of the sessions chosen by source priority that are not naps, the longest with at least 90 minutes asleep that ends on
+  the calendar date D. It has to begin between noon on D−1 and noon on D, or between 19 hours before and 5 hours after the usual wake
+  time. Time in bed counts only if the source has no stages at all.
+- **Its beginning** is the first stage asleep, rounded down to the minute. If an earlier session of at least 90 minutes ends at most two hours
+  before, the night begins with that one.
+- **No night, or not yet.** D begins three hours before the usual wake time in the profile, at 04:00 with the default of 07:00. A night that
+  arrives later moves the beginning, and both days are calculated again.
+- A reading that covers a span and is not a total, such as Apple's resting heart rate for a calendar day, belongs to the day that
+  contains its middle. Hourly totals belong to the day in which the hour begins, so steps in the hour of falling asleep can count for either day.
+
+The formulas below take the interval of a day as given and did not change with this rule. The numbers are choices, not findings.
+`DayStartsTests` and `DayBoundaryTests` check the rule, among others for night shifts, travel, naps and nights in two parts.
 
 ## Beat intervals and resting heart rate
 

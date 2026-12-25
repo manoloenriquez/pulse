@@ -114,13 +114,41 @@ extension Database {
         let rows = try Row.fetchAll(self, sql: "SELECT * FROM timezone_change ORDER BY timestamp")
         return TimeZoneTimeline(changes: rows.map { .init(from: instant($0["timestamp"]), timeZoneIdentifier: $0["zone"]) })
     }
+
+    /// Days as the scores count them, each beginning with its night's sleep.
+    func dayTimeline() throws -> TimeZoneTimeline {
+        var result = try timeline()
+        result.dayStarts = DayStarts(nights: try storedNights() ?? nights(), usualWakeMinutes: try setting(.profile).typicalWakeMinutes)
+        return result
+    }
+
+    /// Kept next to the sessions they come from, because every write needs them. `nil` before the first calculation.
+    func storedNights() throws -> [LocalDay: Date]? {
+        guard let text = try String.fetchOne(self, sql: "SELECT payload FROM settings WHERE key=?", arguments: [nightsKey]) else { return nil }
+        // Days and times in turn. Recording reads this every few seconds, so it has to stay quick after years.
+        let numbers: [Int64] = try decode(text)
+        return Dictionary(uniqueKeysWithValues: stride(from: 0, to: numbers.count - 1, by: 2).map {
+            (LocalDay(ordinal: Int(numbers[$0])), instant(numbers[$0 + 1]))
+        })
+    }
+
+    func store(nights: [LocalDay: Date]) throws {
+        try execute(sql: "INSERT OR REPLACE INTO settings VALUES(?,?)", arguments: [
+            nightsKey, try PulseStore.json(nights.sorted { $0.key < $1.key }.flatMap { [Int64($0.key.ordinal), ms($0.value)] }),
+        ])
+    }
 }
+
+/// Not a preference, but this table needs no new schema, so older backups can still be restored.
+private let nightsKey = "dayStarts.nights"
 
 /// Confined to GRDB's writer, never escapes the transaction.
 final class Transaction {
     let db: Database
     var domains: Set<StoreDomain>
     var days = Set<Int>()
+    /// Set when something other than a sleep session may have changed which night counts.
+    var affectsNights = false
     private var timeline: TimeZoneTimeline?
     private var cachedDay: (DateInterval, Int)?
 
@@ -136,7 +164,7 @@ final class Transaction {
             days.insert(day)
             return
         }
-        let clock = try timeline ?? db.timeline()
+        let clock = try timeline ?? db.dayTimeline()
         timeline = clock
         let first = clock.day(for: start)
         cachedDay = (clock.interval(for: first), first.ordinal)
@@ -150,7 +178,18 @@ final class Transaction {
         while let row = try rows.next() { try mark(instant(row[0]), instant(row[1])) }
     }
 
+    /// A night that moved gives time to one day and takes it from another. Both have to be calculated again.
+    private func updateNights() throws {
+        guard affectsNights || domains.contains(.sleep) else { return }
+        let stored = try db.storedNights(), old = stored ?? [:], new = try db.nights()
+        guard new != old else { return }
+        // Only `adoptDayStarts` writes them for the first time, because that is when everything else is recalculated too.
+        if stored != nil { try db.store(nights: new) }
+        for day in Set(old.keys).union(new.keys) where old[day] != new[day] { days.formUnion([day.ordinal - 1, day.ordinal]) }
+    }
+
     func flush() throws {
+        try updateNights()
         guard !days.isEmpty else { return }
         domains.insert(.summaries)
         try db.execute(sql: "UPDATE revision SET value=value+1")

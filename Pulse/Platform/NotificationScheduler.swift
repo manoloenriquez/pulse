@@ -35,6 +35,8 @@ nonisolated enum NotificationPlanner {
         var journalMinutes: Int
         var bedtimeLeadMinutes: Int
         var wakeMinutes: Int
+        /// A reminder set for a time before this comes after midnight, at the end of the day it asks about.
+        var dayStartMinutes = 0
         var sleepGoalMinutes: Double
         var history: [DailySummary]
         var eveningJournalDone: Bool
@@ -102,7 +104,8 @@ nonisolated enum NotificationPlanner {
 
     private static func journal(_ day: LocalDay, _ input: Input) -> PlannedNotification? {
         if day == input.today, input.eveningJournalDone { return nil }
-        guard let date = date(on: day, minutes: input.journalMinutes, in: input.timeZone) else { return nil }
+        let evening = input.journalMinutes < input.dayStartMinutes ? day + 1 : day
+        guard let date = date(on: evening, minutes: input.journalMinutes, in: input.timeZone) else { return nil }
         return make(.journal, day, at: date, title: "Evening journal", body: "A minute to note how today went.",
                     link: "pulse://journal?day=\(day)", input)
     }
@@ -181,6 +184,7 @@ final class NotificationScheduler: NSObject {
             now: history.currentDate, today: history.today, timeZone: history.timeline.timeZone(at: history.currentDate),
             enabled: allowed, morningMinutes: settings.morningMinutes, journalMinutes: settings.journalMinutes,
             bedtimeLeadMinutes: settings.bedtimeLeadMinutes, wakeMinutes: history.profile.typicalWakeMinutes,
+            dayStartMinutes: history.timeline.dayStarts?.fallbackMinutes ?? 0,
             sleepGoalMinutes: history.profile.sleepGoalMinutes, history: history.recent,
             eveningJournalDone: eveningDone, showsHealthValues: settings.showsHealthValues, isDemo: preferences.isDemo))
         // Recorded before adding, so that `cancelAll` also removes a half-finished batch.

@@ -24,7 +24,8 @@ PulseWatch.app ────── runs a workout on the watch and mirrors it. Us
    by day and algorithm version. Changing an algorithm bumps its version and marks days dirty.
 2. **Time.** Instants are stored as integer milliseconds since 1970 (UTC). A "day" exists only via
    `TimeZoneTimeline`, a persisted history of the device's time zone. Main sleep belongs to the day
-   on which it ends.
+   on which it ends, and the day begins with it (`DayStarts`, rule in ALGORITHMS.md). Scores and screens use
+   `dayTimeline()`. Only Apple Health's hourly totals are requested by calendar day, with `timeZoneTimeline()`.
 3. **Sources are chosen, never blended.** Every sample keeps its `SourceID`. Per metric and minute
    the best-ranked source with data wins (`SourcePriority`). Baselines for HRV never mix RMSSD with
    SDNN, nor two sources whose measurement method differs: a baseline is computed only from days
@@ -123,7 +124,8 @@ Extensions on `PulseDatabase`, all `async throws`:
 - Gaps: `insert(gap:)`, `gaps(in:)`
 - Settings: `setting<T: Codable>(_ key: SettingKey<T>) -> T`, `setSetting(_:_:)`
 - Active workout: `saveActiveSession(_ data: Data?)`, `activeSession() -> Data?`
-- Time zones: `recordTimeZone(_:at:)`, `timeZoneTimeline()`
+- Time: `recordTimeZone(_:at:)`, `timeZoneTimeline()` (days begin at midnight), `dayTimeline()` (days begin with sleep),
+  `adoptDayStarts()` (once per database: works out all nights and marks every day dirty)
 - Maintenance: `deleteEverything()`, `storageUsage()`, `trimRawData(olderThan:now:)`,
   `backup(to:)`, `restore(from:)` (validates, prepares a staged copy, then replaces everything in one step; refuses demo backups), `exportCSV(to:)`, `exportJSON(to:)`
 

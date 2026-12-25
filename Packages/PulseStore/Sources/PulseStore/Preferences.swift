@@ -51,12 +51,33 @@ extension PulseDatabase {
     public func setSetting<T>(_ key: SettingKey<T>, _ value: T) async throws {
         try await write([.settings]) { tx in
             try tx.db.execute(sql: "INSERT OR REPLACE INTO settings VALUES(?,?)", arguments: [key.name, try json(value)])
-            if ["profile", "sourcePriority"].contains(key.name) { try tx.invalidateSummaries() }
+            if ["profile", "sourcePriority"].contains(key.name) {
+                tx.affectsNights = true
+                try tx.invalidateSummaries()
+                try tx.markDaysBefore()
+            }
         }
     }
 
     public func timeZoneTimeline() async throws -> TimeZoneTimeline {
         try await writer.read { try $0.timeline() }
+    }
+
+    /// Days as scores and screens count them: each begins with its night's sleep.
+    public func dayTimeline() async throws -> TimeZoneTimeline {
+        try await writer.read { try $0.dayTimeline() }
+    }
+
+    /// Recalculates everything once if the start of the days is not known yet: after an update from a version whose days began at
+    /// midnight, and after restoring a backup made by one.
+    public func adoptDayStarts() async throws {
+        guard try await writer.read({ try $0.storedNights() }) == nil else { return }
+        try await write([]) { tx in
+            guard try tx.db.storedNights() == nil else { return }
+            try tx.db.store(nights: try tx.db.nights())
+            try tx.invalidateSummaries()
+            try tx.markDaysBefore()
+        }
     }
 
     public func recordTimeZone(_ zone: TimeZone, at date: Date) async throws {
@@ -66,6 +87,7 @@ extension PulseDatabase {
                 sql: "INSERT OR REPLACE INTO timezone_change VALUES(?,?)", arguments: [ms(date), zone.identifier])
             let new = try tx.db.timeline()
             if new != old {
+                tx.affectsNights = true
                 try tx.invalidateSummaries()
                 for table in ["heart_rate_minute", "rr_run", "quantity", "sleep_session", "workout", "recording_gap"] {
                     let fields = table == "heart_rate_minute" ? "minute,minute" : "start,end"
@@ -137,7 +159,22 @@ extension Transaction {
         try db.execute(
             sql: "INSERT OR REPLACE INTO sources VALUES(?,?,?)",
             arguments: [source.id.rawValue, source.deviceID?.uuidString, try json(source)])
-        if previous.first?.kind != source.kind { try invalidateSummaries() }
+        if previous.first?.kind != source.kind {
+            affectsNights = true
+            try invalidateSummaries()
+        }
+    }
+
+    /// When days begin later, the first hours of a day move to the one before, which may never have been calculated.
+    func markDaysBefore() throws {
+        let clock = try db.dayTimeline(), known = days
+        for day in known where !known.contains(day - 1) {
+            let before = clock.interval(for: LocalDay(ordinal: day - 1)), span = [ms(before.start), ms(before.end)]
+            let isUsed = try ["heart_rate_minute WHERE minute", "rr_run WHERE start", "quantity WHERE start", "workout WHERE start"].contains {
+                try Row.fetchOne(db, sql: "SELECT 1 FROM \($0)>=? AND \($0.split(separator: " ").last!)<? LIMIT 1", arguments: StatementArguments(span)) != nil
+            }
+            if isUsed { days.insert(day - 1) }
+        }
     }
 
     func invalidateSummaries() throws {

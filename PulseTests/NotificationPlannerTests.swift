@@ -48,6 +48,15 @@ struct NotificationPlannerTests {
         #expect(NotificationPlanner.plan(input([.journal])).first?.id == "pulse.journal.\(friday)")
     }
 
+    @Test func aReminderAfterMidnightAsksAboutTheDayThatIsEnding() throws {
+        var late = input([.journal])
+        late.journalMinutes = 30
+        late.dayStartMinutes = 240
+        let first = try #require(NotificationPlanner.plan(late).first)
+        #expect(first.link == "pulse://journal?day=\(friday)")
+        #expect(first.fireDate == NotificationPlanner.date(on: friday + 1, minutes: 30, in: zone))
+    }
+
     @Test func bedtimeFallsOnTheEveningBeforeWaking() throws {
         // Without history: 8h need plus 15 minutes to fall asleep, so bed at 22:45 and the reminder at 22:00.
         let plan = NotificationPlanner.plan(input([.bedtime]))

@@ -14,6 +14,7 @@ final class HistoryStore {
     let database: PulseDatabase
     @ObservationIgnored private let now: () -> Date
 
+    /// Stays yesterday's date after midnight until the night is over. See ``DayStarts``.
     private(set) var today: LocalDay
     private(set) var timeline: TimeZoneTimeline
     private(set) var summaries: [LocalDay: DailySummary] = [:]
@@ -32,8 +33,10 @@ final class HistoryStore {
     init(database: PulseDatabase, now: @escaping () -> Date) {
         self.database = database
         self.now = now
-        timeline = TimeZoneTimeline(timeZone: .current)
-        today = LocalDay(now(), in: .current)
+        // Until the first load, days as someone without a recorded night has them.
+        let timeline = TimeZoneTimeline(timeZone: .current, dayStarts: DayStarts())
+        self.timeline = timeline
+        today = timeline.day(for: now())
     }
 
     isolated deinit { listener?.cancel() }
@@ -88,10 +91,13 @@ final class HistoryStore {
         } catch { report(error) }
     }
 
+    /// When `today` ends at the latest. Going to sleep ends it earlier, but that is only known afterwards.
+    var todayEnds: Date { timeline.start(of: today + 1) }
+
     /// Call when the clock or the time zone may have moved on.
     func refreshClock() async {
         do {
-            timeline = try await database.timeZoneTimeline()
+            timeline = try await database.dayTimeline()
             let day = timeline.day(for: now())
             if day != today { today = day }
         } catch { report(error) }

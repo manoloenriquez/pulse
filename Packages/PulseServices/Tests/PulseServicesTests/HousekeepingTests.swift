@@ -144,7 +144,8 @@ import Testing
 
         let later = noon.addingTimeInterval(3 * 86_400)
         try await RollupCoordinator(database: database, now: { later }).refresh()
-        let end = day.start(in: zone).addingTimeInterval(86_400)
+        // Without a recorded night a day ends three hours before the usual wake time.
+        let end = day.start(in: zone).addingTimeInterval(86_400 + 4 * 3600)
         #expect(try await database.summary(for: day)?.computedAt == end)
         #expect(try await database.summaries(in: DayRange(day, day + 3)).count == 4)
         #expect(try await database.dirtyDays().isEmpty)
@@ -181,7 +182,7 @@ import Testing
         try await DemoSeeder(database: database).seedIfNeeded(now: now, timeZone: zone, dayCount: 12)
         var checked = 0
         for day in DayRange(endingAt: LocalDay(now, in: zone), count: 10).days {
-            guard let night = try await database.sleepSessions(endingIn: TimeZoneTimeline(timeZone: zone).interval(for: day)).mainNight else { continue }
+            guard let night = try await database.sleepSessions(endingIn: database.dayTimeline().interval(for: day)).mainNight else { continue }
             let runs = try await database.rrRuns(in: night.interval)
             guard let whole = HRVAnalyzer.overnight(runs: runs, sleep: night) else { continue }
             var elapsed = 0.0

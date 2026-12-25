@@ -111,7 +111,7 @@ extension PulseDatabase {
                     """)
             let day = try Int.fetchOne(
                 db, sql: "SELECT min(day) FROM (SELECT day FROM journal_answer UNION ALL SELECT day FROM daily_summary)")
-            let timeline = try db.timeline()
+            let timeline = try db.dayTimeline()
             return [first.map { timeline.day(for: instant($0)) }, day.map { LocalDay(ordinal: $0) }].compactMap { $0 }.min()
         }
     }

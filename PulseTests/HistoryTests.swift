@@ -38,6 +38,25 @@ import Testing
         #expect(range.lower >= 50 && range.upper <= 51 && range.count == 14)
     }
 
+    @Test func `today lasts until the night is over, on screens and widgets`() async throws {
+        let database = try PulseDatabase.inMemory()
+        try await database.recordTimeZone(.gmt, at: now.addingTimeInterval(-100 * 86_400))
+        try await database.upsert(source: .manual)
+        let monday = LocalDay("2026-12-21")!, midnight = (monday + 1).start(in: .gmt)
+        nonisolated(unsafe) var clock = midnight + 1800
+        let history = HistoryStore(database: database, now: { clock })
+        await history.start()
+        #expect(history.today == monday)
+        #expect(history.todayEnds == midnight + 4 * 3600)
+        let snapshot = WidgetSnapshot(history: history, isDemo: false, showsOnLockScreen: false)
+        #expect(snapshot.day == "2026-12-21" && !snapshot.isOutdated(at: midnight + 3600) && snapshot.isOutdated(at: midnight + 4 * 3600))
+
+        clock = midnight + 9 * 3600
+        try await database.upsert(sleep: SleepSession(start: midnight + 2 * 3600, end: clock - 60, origin: .manual, sourceID: .manual, timeZoneIdentifier: "GMT"))
+        try await waitUntil { history.today == monday + 1 }
+        #expect(history.timeline.start(of: monday + 1) == midnight + 2 * 3600)
+    }
+
     @Test func `changes in the store reach the screens`() async throws {
         let database = try PulseDatabase.inMemory()
         let history = store(database)

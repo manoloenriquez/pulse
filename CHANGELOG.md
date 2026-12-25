@@ -15,6 +15,7 @@ First version.
 - Apple Health import with merged totals, corrections and deletions. Optional export of recorded workouts.
 - Recovery, strain, sleep, energy and stress, calculated on the iPhone against personal ranges, each with its
   inputs, coverage and confidence.
+- A day lasts until you go to sleep, not until midnight. A late workout counts for the evening it belongs to.
 - Cardio and strength workouts with zones, routes, records and Live Activity.
 - Journal, habit insights, trends and shareable reports.
 - Suggestions from fixed rules, each with its reason.

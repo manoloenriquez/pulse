@@ -295,7 +295,7 @@ struct SleepGoalFields: View {
             ClockRow(title: "Usual bedtime", minutes: $profile.typicalBedtimeMinutes)
             ClockRow(title: "Usual wake time", minutes: $profile.typicalWakeMinutes)
         } header: { Text("Sleep") } footer: {
-            Text("Most adults need seven to nine hours. Pulse adds a little after short nights and hard days, and always shows how much.")
+            Text("Most adults need seven to nine hours. Pulse adds a little after short nights and hard days, and always shows how much.\n\nA new day starts after you have slept, not at midnight. Without recorded sleep it starts three hours before your usual wake time.")
         }
     }
 }

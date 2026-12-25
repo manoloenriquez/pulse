@@ -7,6 +7,7 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 - [x] SQLite storage, migrations, invalidation, backup, restore, export, retention, deletion
 - [x] Calculation engine and golden tests
 - [x] Rollup pipeline, recalculation of changed days
+- [x] Days that begin with sleep instead of at midnight (simulator only, no night on an iPhone yet)
 - [x] Demo generator, separate database
 
 ## Data

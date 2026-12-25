@@ -267,13 +267,13 @@ private func segment(
 }
 
 /// Two records of one run lie on different days. Changing one changes what counts on the day of the other.
-@Test func aDuplicateAcrossMidnightMarksBothDays() async throws {
+@Test func aDuplicateAcrossTheStartOfADayMarksBothDays() async throws {
     let db = try PulseDatabase.inMemory()
     try await db.recordTimeZone(.gmt, at: .distantPast)
-    let day = try #require(LocalDay("2026-06-10")), midnight = day.start(in: .gmt)
+    let day = try #require(LocalDay("2026-06-10")), dawn = day.start(in: .gmt).addingTimeInterval(4 * 3600)
     func run(_ source: String, _ start: Double, _ origin: WorkoutOrigin) -> Workout {
         Workout(
-            activity: .outdoorRun, start: midnight.addingTimeInterval(start), end: midnight.addingTimeInterval(3000),
+            activity: .outdoorRun, start: dawn.addingTimeInterval(start), end: dawn.addingTimeInterval(3000),
             timeZoneIdentifier: "GMT", origin: origin, sourceID: SourceID(source), externalID: origin == .imported ? source : nil,
             importedActivity: origin == .imported ? .outdoorRun : nil)
     }
@@ -292,8 +292,8 @@ private func segment(
     try await settle()
     // Moved away from the other one.
     var moved = tracked
-    moved.start = midnight.addingTimeInterval(20_000)
-    moved.end = midnight.addingTimeInterval(23_000)
+    moved.start = dawn.addingTimeInterval(20_000)
+    moved.end = dawn.addingTimeInterval(23_000)
     try await db.save(workout: moved)
     #expect(try await db.dirtyDays().map(\.day) == [day - 1, day])
     try await db.save(workout: tracked)

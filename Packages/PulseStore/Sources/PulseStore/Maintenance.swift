@@ -31,9 +31,9 @@ extension PulseDatabase {
         guard (0...3_650_000).contains(days) else { throw StoreError.invalidData }
         let limit = ms(now.addingTimeInterval(-Double(days) * 86400))
         return try await write([.samples]) { tx in
-            let timeline = try tx.db.timeline()
+            let timeline = try tx.db.dayTimeline()
             // One day more: a night that began before the limit belongs to the morning after it.
-            let last = timeline.day(for: now) - days + 1
+            let last = timeline.day(for: instant(limit)) + 1
             guard try Row.fetchOne(tx.db, sql: "SELECT 1 FROM dirty_day WHERE day<=?", arguments: [last.ordinal]) == nil else {
                 tx.domains = []
                 return false

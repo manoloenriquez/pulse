@@ -49,6 +49,13 @@ extension PulseDatabase {
 }
 
 extension Database {
+    /// The start of every recorded night, by the day it ended on.
+    func nights() throws -> [LocalDay: Date] {
+        let everything = DateInterval(start: instant(-62_135_596_800_000), end: instant(253_402_300_799_000))
+        return DayStarts.nights(in: try resolvedSleep(everything, setting(.sourcePriority)), calendar: try timeline(),
+                                usualWakeMinutes: try setting(.profile).typicalWakeMinutes)
+    }
+
     fileprivate func sleep(_ range: DateInterval, ending: Bool) throws -> [SleepSession] {
         let filter = ending ? "s.end>=? AND s.end<?" : "s.end>=? AND s.start<?"
         let sessions: [SleepSession] = try records(

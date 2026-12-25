@@ -111,7 +111,7 @@ struct SleepEditorView: View {
 
     private func prepare() async {
         guard !isReady else { return }
-        let zone = history.timeline.timeZone(at: history.timeline.start(of: day))
+        let zone = history.timeline.timeZone(at: history.timeline.calendarStart(of: day))
         if let original {
             start = original.start
             end = original.end
@@ -140,7 +140,7 @@ struct SleepEditorView: View {
 
     private func suggest() async {
         guard let services else { return }
-        let morning = history.timeline.start(of: day)
+        let morning = history.timeline.calendarStart(of: day)
         let window = DateInterval(start: morning.addingTimeInterval(-6 * 3600), end: min(morning.addingTimeInterval(14 * 3600), max(history.currentDate, morning)))
         guard let buckets = try? await services.database.heartRateMinutes(in: window, priority: history.priority, singleSource: true) else { return }
         suggestion = SleepSuggestion.night(buckets: buckets, restingHeartRate: history.summary(for: day)?.baselines[.restingHeartRate]?.center)

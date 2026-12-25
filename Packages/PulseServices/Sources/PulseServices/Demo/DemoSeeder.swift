@@ -16,7 +16,9 @@ public struct DemoSeeder: Sendable {
     /// Regenerates from scratch when the demo is new or was built on an earlier day.
     public func seedIfNeeded(now: Date = Date(), timeZone: TimeZone = .current, dayCount: Int = 120,
                              progress: @Sendable (Double) -> Void = { _ in }) async throws {
-        let today = LocalDay(now, in: timeZone)
+        // Before that person gets up, the demo still shows the day before.
+        let wake = Self.profile(now: now).typicalWakeMinutes
+        let today = TimeZoneTimeline(timeZone: timeZone, dayStarts: DayStarts(usualWakeMinutes: wake)).day(for: now)
         guard try await database.setting(.demoSeededDay) != today else { return }
         try await database.deleteEverything()
         let physiology = DemoPhysiology(now: now, homeTimeZone: timeZone, dayCount: dayCount)
@@ -27,11 +29,13 @@ public struct DemoSeeder: Sendable {
         try await database.setSetting(.profile, Self.profile(now: now))
         for template in Self.templates { try await database.save(template: template) }
 
+        var lastNight: LocalDay?
         try await physiology.forEachDay { index, day in
             _ = try await database.insert(heartRate: day.heartRate)
             try await database.insert(rr: day.rr)
             try await database.upsert(quantities: day.quantities)
             for session in day.sleep { try await database.upsert(sleep: session) }
+            if day.sleep.contains(where: { !$0.isNap }) { lastNight = day.day }
             for workout in day.workouts {
                 try await database.save(workout: workout)
                 if let sets = day.sets[workout.id] { try await database.save(sets: sets, for: workout.id) }
@@ -41,7 +45,8 @@ public struct DemoSeeder: Sendable {
             for gap in day.gaps { try await database.insert(gap: gap) }
             progress(Double(index + 1) / Double(physiology.dayCount))
         }
-        try await database.setSetting(.demoSeededDay, today)
+        // Built before last night was over, it is built once more afterwards.
+        try await database.setSetting(.demoSeededDay, lastNight == physiology.today ? physiology.today : physiology.today - 1)
     }
 
     static func profile(now: Date) -> UserProfile {

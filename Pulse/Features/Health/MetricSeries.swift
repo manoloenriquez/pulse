@@ -178,7 +178,9 @@ struct MetricSeriesLoader {
             let resolved = try await database.resolvedDaily(kind: kind, in: interval, priority: priority)
             let chosen = source ?? resolved?.sourceID
             let shown = samples.filter { $0.sourceID == chosen }
-            series.points = shown.map { ChartPoint(date: $0.start, value: $0.value) }
+            series.points = shown.map { sample in
+                ChartPoint(date: kind.isCumulative ? sample.start : sample.start + sample.end.timeIntervalSince(sample.start) / 2, value: sample.value)
+            }
             series.average = kind.isCumulative ? shown.reduce(0) { $0 + $1.value } : Self.mean(shown.map(\.value))
         }
         if series.points.isEmpty { series.daysWithData = 0 }
@@ -192,7 +194,7 @@ struct MetricSeriesLoader {
         return copy
     }
 
-    private func noon(_ day: LocalDay) -> Date { timeline.start(of: day).addingTimeInterval(43_200) }
+    private func noon(_ day: LocalDay) -> Date { timeline.calendarStart(of: day).addingTimeInterval(43_200) }
     private static func mean(_ values: [Double]) -> Double? { values.isEmpty ? nil : values.reduce(0, +) / Double(values.count) }
     private static func ordered(_ ids: some Sequence<SourceID>) -> [SourceID] { Set(ids).sorted { $0.rawValue < $1.rawValue } }
 }

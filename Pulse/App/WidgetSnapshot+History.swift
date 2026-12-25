@@ -13,7 +13,7 @@ extension WidgetSnapshot {
         let baseline = summary?.baselines[.recovery]
 
         self.init(
-            day: day.description, updatedAt: history.currentDate, isDemo: isDemo, showsOnLockScreen: showsOnLockScreen,
+            day: day.description, expiresAt: history.todayEnds, updatedAt: history.currentDate, isDemo: isDemo, showsOnLockScreen: showsOnLockScreen,
             recovery: Score(value: recovery?.value?.score.rounded(),
                             note: recovery?.value.map { $0.band.recoveryTitle } ?? recovery?.reason?.shortText ?? "No data yet",
                             lower: baseline?.lower, upper: baseline?.upper),

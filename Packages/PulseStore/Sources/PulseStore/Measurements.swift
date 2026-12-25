@@ -69,8 +69,7 @@ extension PulseDatabase {
     public func quantities(kind: QuantityKind, in interval: DateInterval) async throws -> [QuantitySample] {
         try await writer.read { db in
             try db.records(
-                "SELECT payload FROM quantity WHERE kind=? AND start>=? AND start<? ORDER BY start,id",
-                [kind.rawValue, ms(interval.start), ms(interval.end)])
+                "SELECT payload FROM quantity WHERE \(belongs(kind)) ORDER BY start,id", span(kind, interval))
         }
     }
 
@@ -164,6 +163,18 @@ extension Transaction {
     }
 }
 
+/// A total belongs to the day its hour starts in. Any other reading belongs where its middle is: Apple's resting heart rate covers a
+/// calendar day from midnight on, also when that person went to bed at two.
+private func belongs(_ kind: QuantityKind) -> String {
+    kind.isCumulative ? "kind=? AND start>=? AND start<?" : "kind=? AND start>=? AND start<? AND (start+end)/2>=? AND (start+end)/2<?"
+}
+
+private func span(_ kind: QuantityKind, _ interval: DateInterval) -> StatementArguments {
+    let start = ms(interval.start), end = ms(interval.end)
+    // The first condition only lets the index narrow the search.
+    return kind.isCumulative ? [kind.rawValue, start, end] : [kind.rawValue, start - 2 * 86_400_000, end, start, end]
+}
+
 extension Database {
     fileprivate func daily(_ kind: QuantityKind, _ interval: DateInterval, _ context: MeasurementContext?) throws
         -> [DayInputs.ResolvedQuantity]
@@ -172,12 +183,12 @@ extension Database {
             self,
             sql: """
                 SELECT source,sum(value),avg(value),count(*) FROM quantity
-                WHERE kind=? AND start>=? AND start<? AND quality<>2
+                WHERE \(belongs(kind)) AND quality<>2
                   AND (kind NOT IN ('hrvRMSSD','hrvSDNN') OR value>0)
                   AND CASE WHEN ? IS NULL THEN json_extract(payload,'$.context')!='morning'
                            ELSE json_extract(payload,'$.context')=? END
                 GROUP BY source
-                """, arguments: [kind.rawValue, ms(interval.start), ms(interval.end), context?.rawValue, context?.rawValue])
+                """, arguments: span(kind, interval) + [context?.rawValue, context?.rawValue])
         return rows.map { .init(value: $0[kind.isCumulative ? 1 : 2], sourceID: SourceID($0[0]), sampleCount: $0[3]) }
     }
 }

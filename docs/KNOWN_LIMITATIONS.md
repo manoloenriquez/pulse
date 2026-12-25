@@ -28,6 +28,9 @@ Ski runs, step counts and imported files were tested with generated recordings o
 - The weights in recovery, energy and stress are reasoned choices, not clinically validated. See
   [ALGORITHMS.md](ALGORITHMS.md).
 - Recovery needs seven usable nights. Before that there is none.
+- A new day begins with the night's sleep, so it appears only when the sleep has reached Pulse. Without any, the old day ends three
+  hours before your usual wake time. If you are still awake then, what you do counts for the new day until the sleep arrives.
+- A night in two parts begins with the first, but its duration and score come from the longer part.
 - Pulse does not detect sleep on its own. With a Bluetooth sensor alone it suggests a night from calm heart rate, and
   you confirm it. Sleep stages come only from sources that measured them.
 - Without a measured maximum heart rate, zones rest on an age formula that is often off by ten beats.

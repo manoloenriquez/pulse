@@ -56,12 +56,16 @@ import Testing
 
     @Test func `intent answers never present old data as today`() {
         var snapshot = WidgetSnapshot.sample
-        #expect(TodayScoresIntent.sentence(for: snapshot, today: "2026-01-16").contains("no scores"))
-        #expect(TodayScoresIntent.sentence(for: nil, today: "2026-01-16").contains("no scores"))
-        #expect(TodayScoresIntent.sentence(for: snapshot, today: snapshot.day) == "Demo data. Recovery is 72, above your normal, you slept 7h 12m, strain is 31.")
+        let end = snapshot.updatedAt.addingTimeInterval(20 * 3600), now = end.addingTimeInterval(-1)
+        snapshot.expiresAt = nil
+        #expect(TodayScoresIntent.sentence(for: snapshot, at: now).contains("no scores"), "a file from an older version does not say when its day ends")
+        snapshot.expiresAt = end
+        #expect(TodayScoresIntent.sentence(for: snapshot, at: end).contains("no scores"))
+        #expect(TodayScoresIntent.sentence(for: nil, at: now).contains("no scores"))
+        #expect(TodayScoresIntent.sentence(for: snapshot, at: now) == "Demo data. Recovery is 72, above your normal, you slept 7h 12m, strain is 31.")
         snapshot.recovery.value = nil
         snapshot.strain.value = nil
         snapshot.sleepDuration = nil
-        #expect(TodayScoresIntent.sentence(for: snapshot, today: snapshot.day) == "Pulse has no scores for today yet.")
+        #expect(TodayScoresIntent.sentence(for: snapshot, at: now) == "Pulse has no scores for today yet.")
     }
 }

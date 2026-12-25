@@ -8,12 +8,12 @@ struct TodayScoresIntent: AppIntent {
     static let authenticationPolicy = IntentAuthenticationPolicy.requiresLocalDeviceAuthentication
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let text = Self.sentence(for: WidgetSnapshotStore.read(), today: LocalDay(Date(), in: .current).description)
+        let text = Self.sentence(for: WidgetSnapshotStore.read(), at: Date())
         return .result(value: text, dialog: "\(text)")
     }
 
-    static func sentence(for snapshot: WidgetSnapshot?, today: String) -> String {
-        guard let snapshot, snapshot.day == today else { return "Pulse has no scores for today yet. Open it once to update." }
+    static func sentence(for snapshot: WidgetSnapshot?, at date: Date) -> String {
+        guard let snapshot, !snapshot.isOutdated(at: date) else { return "Pulse has no scores for today yet. Open it once to update." }
         var parts: [String] = []
         if let value = snapshot.recovery.value { parts.append("Recovery is \(Int(value)), \(snapshot.recovery.note.lowercasedFirst)") }
         if let duration = snapshot.sleepDuration { parts.append("you slept \(duration)") }
@@ -58,7 +58,9 @@ struct AddSleepIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult {
         router.tab = .today
-        router.sheet = .logSleep(LocalDay(Date(), in: .current))
+        // After midnight and before bed, last night is still the one before today.
+        let snapshot = WidgetSnapshotStore.read().flatMap { $0.isOutdated(at: Date()) ? nil : LocalDay($0.day) }
+        router.sheet = .logSleep(snapshot ?? LocalDay(Date(), in: .current))
         return .result()
     }
 }
