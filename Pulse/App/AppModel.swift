@@ -32,6 +32,8 @@ final class AppModel {
     struct Notice: Equatable { let title: String, text: String }
 
     @ObservationIgnored private let directory: URL
+    /// Counts how often the app looked at the clock again, because a wait for a time does not notice that the clock was set.
+    private(set) var clockChecks = 0
     @ObservationIgnored private var launchTask: Task<Void, Never>?
     @ObservationIgnored private var publisher: Task<Void, Never>?
 
@@ -144,17 +146,20 @@ final class AppModel {
         guard let services, phase == .ready else { return }
         if !services.isDemo { try? await services.database.noteTimeZone(.current, at: services.now()) }
         await services.history.refreshClock()
+        clockChecks += 1
         await services.health.sync()
         try? await services.coordinator.refresh()
         await notifications.reschedule(history: services.history)
     }
 
     /// Moves an open app on to the next day. iOS only reports midnight, which is not when a day ends here.
-    /// Runs as long as the screens are open, and starts again whenever the end of the day moves.
+    /// Runs as long as the screens are open, and starts again whenever the end of the day or the clock may have moved.
     func followDay(_ history: HistoryStore) async {
-        while history.currentDate < history.todayEnds {
-            do { try await Task.sleep(for: .seconds(history.todayEnds.timeIntervalSince(history.currentDate) + 1)) } catch { return }
-        }
+        repeat {
+            let left = history.todayEnds.timeIntervalSince(history.currentDate)
+            // Already over only if the store could not be read just now. Try again, but not at once.
+            do { try await Task.sleep(for: .seconds(left > 0 ? left + 1 : 60)) } catch { return }
+        } while history.currentDate < history.todayEnds
         // On its own, because the new day replaces the task this runs in.
         Task { await becameActive() }
     }

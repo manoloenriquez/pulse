@@ -66,6 +66,12 @@ struct DayStartsTests {
         #expect(early.day(for: at("2026-12-21T00:30")) == monday - 1)
     }
 
+    @Test func `the first part of a broken night is not also the night of the day before`() {
+        let line = timeline([sleep("2026-12-21T20:00", "2026-12-21T23:00"), sleep("2026-12-22T00:00", "2026-12-22T07:00")], wake: 1_200)
+        #expect(line.dayStarts?.nights == [monday + 1: at("2026-12-21T20:00")])
+        #expect(line.day(for: at("2026-12-22T08:00")) == monday + 1)
+    }
+
     @Test func `lying awake in bed still belongs to the evening`() {
         var night = sleep("2026-12-20T23:00", "2026-12-21T07:00")
         night.hasInBedTimes = true
@@ -94,12 +100,17 @@ struct DayStartsTests {
     @Test func `crossing the date line leaves no time in two days`() {
         let auckland = "Pacific/Auckland", utc = TimeZone.gmt
         let changes = [TimeZoneTimeline.Change(from: .distantPast, timeZoneIdentifier: "Pacific/Honolulu"),
-                       .init(from: at("2026-12-22T10:30", utc), timeZoneIdentifier: auckland)]
+                       .init(from: at("2026-12-21T23:30", utc) + 30, timeZoneIdentifier: auckland)]
         let calendar = TimeZoneTimeline(changes: changes)
-        let nights = DayStarts.nights(in: [sleep("2026-12-22T01:00", "2026-12-22T12:00", utc)], calendar: calendar, usualWakeMinutes: 1_200)
+        var asleep = sleep("2026-12-21T23:30", "2026-12-22T11:30", utc)
+        asleep.start += 45
+        asleep.stages[0].start += 45
+        let nights = DayStarts.nights(in: [asleep], calendar: calendar, usualWakeMinutes: 1_200)
+        #expect(nights == [monday + 2: at("2026-12-21T23:30", utc)])
         let line = TimeZoneTimeline(changes: changes, dayStarts: DayStarts(nights: nights, usualWakeMinutes: 1_200))
         let starts = DayRange(monday - 3, monday + 4).days.map(line.start)
         #expect(starts == starts.sorted())
+        #expect(line.start(of: monday) == at("2026-12-21T23:30", utc), "the night ends Monday, although a date lies in between")
         let moment = at("2026-12-22T02:00", utc)
         #expect(DayRange(monday - 3, monday + 4).days.filter { line.interval(for: $0).start <= moment && moment < line.interval(for: $0).end } == [line.day(for: moment)])
     }

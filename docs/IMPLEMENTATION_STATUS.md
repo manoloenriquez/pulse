@@ -47,3 +47,6 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
   round are covered by tests but were not reviewed again
 - [x] Independent review of wearables, sports and the watch app, two rounds by fresh reviewers. First: 22 findings, all fixed. Second: 10
   findings, all fixed. The last fixes are covered by tests but were not reviewed again
+- [x] Independent review of days that begin with sleep, two rounds by a second model. First: 11 findings, 10 fixed, 1 rejected (sleep records
+  from the future). Second: 6 findings, 5 fixed, 1 rejected (arriving in a time zone during its repeated hour). The last fixes are
+  covered by tests, except the two for the clock of an open app and the chart, and were not reviewed again

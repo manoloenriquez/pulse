@@ -138,6 +138,15 @@ public struct RRRun: Hashable, Sendable, Codable, Identifiable {
 }
 
 public struct QuantitySample: Hashable, Sendable, Codable, Identifiable {
+    /// A reading that covers more than this counts where it starts, because its middle says little about that day.
+    public static let longestSpan: TimeInterval = 2 * 86_400
+
+    /// The moment that decides which day this counts for: the start of a total, the middle of any other reading.
+    public var position: Date {
+        let span = end.timeIntervalSince(start)
+        return kind.isCumulative || span > Self.longestSpan ? start : start + span / 2
+    }
+
     public let id: UUID
     public var kind: QuantityKind
     public var start: Date

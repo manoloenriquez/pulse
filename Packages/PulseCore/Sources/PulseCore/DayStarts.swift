@@ -43,7 +43,6 @@ public struct DayStarts: Hashable, Sendable, Codable {
             candidates[day, default: []].append(index)
         }
         var result: [LocalDay: Date] = [:]
-        var previous = Date.distantPast
         for day in candidates.keys.sorted() {
             guard let indexes = candidates[day], let main = indexes.map({ long[$0] }).mainNight,
                   let index = indexes.first(where: { long[$0].id == main.id }) else { continue }
@@ -56,9 +55,9 @@ public struct DayStarts: Hashable, Sendable, Codable {
             // Lying awake in bed still belongs to the evening. Heart rate is kept by the minute, so no minute is ever divided.
             let onset = night.stages.first { $0.stage.isAsleep }?.start ?? night.start
             let start = Date(timeIntervalSince1970: (onset.timeIntervalSince1970 / 60).rounded(.down) * 60)
-            guard start > previous else { continue }
+            // Sleep that turned out to be the first part of this night is not also the night of the day before.
+            for earlier in 1...TimeZoneTimeline.reach where result[day - earlier].map({ $0 >= start }) == true { result[day - earlier] = nil }
             result[day] = start
-            previous = start
         }
         return result
     }
