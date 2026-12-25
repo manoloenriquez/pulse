@@ -4,6 +4,7 @@ import HealthKit
 import Observation
 import OSLog
 import PulseCore
+import WatchConnectivity
 
 /// Runs one workout on the watch: Apple Health measures, this shows it, mirrors it to the iPhone and saves it at the end.
 @Observable
@@ -15,9 +16,11 @@ final class WatchWorkout {
         var distance: Double?
         var energy: Double?
         var isSaved: Bool
-        /// The iPhone keeps the record in Pulse itself, and was in reach at the end.
-        var isOnPhone: Bool
+        var phone: PhoneRecord
     }
+
+    /// The iPhone's own record of the workout: there is none, it has heard of the end, or it will when it is in reach.
+    enum PhoneRecord { case none, reached, waiting }
 
     /// What Apple Health does not know about a running workout. Kept on disk, in case the app closes during it.
     private struct Notes: Codable {
@@ -59,12 +62,24 @@ final class WatchWorkout {
     @ObservationIgnored private var isMirroring = false
     /// The last message got through. watchOS reports a started link even when the iPhone is out of reach.
     @ObservationIgnored private var isReachable = false
+    /// The iPhone has received what kind of workout this is. Until then it can do nothing with the link.
+    @ObservationIgnored private var isDescribed = false
+    /// Waits for the connection to the iPhone's app, which opens a moment after launch.
+    @ObservationIgnored private var undelivered: [WatchMessage] = []
     @ObservationIgnored private var isDiscarding = false
     /// The iPhone began another workout while this one was still being saved.
     @ObservationIgnored private var next: ActivityType?
 
     /// Time without pauses, for a clock that updates itself.
     func elapsed(at date: Date) -> TimeInterval { builder?.elapsedTime(at: date) ?? 0 }
+
+    /// At launch.
+    func activate() {
+        guard WCSession.isSupported() else { return }
+        listen()
+        WCSession.default.delegate = relay
+        WCSession.default.activate()
+    }
 
     // MARK: - Beginning
 
@@ -130,6 +145,10 @@ final class WatchWorkout {
         self.builder = builder
         session.delegate = relay
         builder.delegate = relay
+        listen()
+    }
+
+    private func listen() {
         guard consumer == nil else { return }
         let events = relay.events
         consumer = Task { [weak self] in
@@ -176,11 +195,17 @@ final class WatchWorkout {
                     notes.activity = exact
                     notes.workoutID = workoutID
                     notes.save()
+                    // The iPhone asks until it knows that this arrived.
+                    describe()
                 case .discard: discard()
+                case .describe: describe()
                 default: break
                 }
             }
-        case .disconnected(let id): if id == session.map(ObjectIdentifier.init) { isReachable = false }
+        case .disconnected(let id): if id == session.map(ObjectIdentifier.init) { (isReachable, isDescribed) = (false, false) }
+        case .activated:
+            undelivered.forEach(deliver)
+            undelivered = []
         }
     }
 
@@ -194,6 +219,7 @@ final class WatchWorkout {
         }
         distance = activity.healthDistance.flatMap { builder.statistics(for: HKQuantityType($0))?.sumQuantity()?.doubleValue(for: .meter()) }
         energy = builder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
+        if isReachable, !isDescribed { describe() }
         if !isReachable, Date.now.timeIntervalSince(lastMirrorAttempt) > 30 { Task { await mirror() } }
     }
 
@@ -206,11 +232,23 @@ final class WatchWorkout {
         do {
             try await session.startMirroringToCompanionDevice()
             isMirroring = true
-            isReachable = true
-            let now = Date.now
-            send(.recording(.init(activity: activity, start: session.startDate ?? now, elapsed: elapsed(at: now), date: now,
-                                  isPaused: session.state == .paused, isRequested: notes.isRequested, workoutID: notes.workoutID)))
+            (isReachable, isDescribed) = (true, false)
+            describe()
         } catch { Self.log.info("Not mirrored: \(error.localizedDescription, privacy: .public)") }
+    }
+
+    private func describe() {
+        guard let session else { return }
+        let now = Date.now
+        send(.recording(.init(activity: activity, start: session.startDate ?? now, elapsed: elapsed(at: now), date: now,
+                              isPaused: session.state == .paused, isRequested: notes.isRequested, workoutID: notes.workoutID)))
+    }
+
+    /// Reaches the iPhone even if it is away or the app there is closed, but at a time of the system's choosing.
+    private func deliver(_ message: WatchMessage) {
+        guard WCSession.default.activationState == .activated else { undelivered.append(message); return }
+        guard let data = message.data else { return }
+        WCSession.default.transferUserInfo([WatchMessage.userInfoKey: data])
     }
 
     private func send(_ message: WatchMessage) {
@@ -218,7 +256,9 @@ final class WatchWorkout {
         Task {
             do {
                 try await session.sendToRemoteWorkoutSession(data: data)
-                if session === self.session { isReachable = true }
+                guard session === self.session else { return }
+                isReachable = true
+                if case .recording = message { isDescribed = true }
             } catch { if session === self.session { isReachable = false } }
         }
     }
@@ -235,6 +275,7 @@ final class WatchWorkout {
         } else {
             do {
                 var metadata: [String: Any] = [HKMetadataKeyTimeZone: TimeZone.current.identifier, PulseMetadata.activity: activity.rawValue]
+                if let id = notes.workoutID { metadata[PulseMetadata.workoutID] = id.uuidString }
                 if activity == .padel { metadata[HKMetadataKeyWorkoutBrandName] = activity.title }
                 try await builder.addMetadata(metadata)
                 try await builder.endCollection(at: end)
@@ -242,15 +283,24 @@ final class WatchWorkout {
                 saved = try await builder.finishWorkout()
                 isSaved = true
             } catch { Self.log.error("Could not save: \(error.localizedDescription, privacy: .public)") }
-            // Before the session ends, which also closes the link to the iPhone.
-            if isMirroring, let data = (isSaved ? WatchMessage.saved(saved?.uuid, workoutID: notes.workoutID) : .notSaved(workoutID: notes.workoutID)).data {
-                try? await session.sendToRemoteWorkoutSession(data: data)
+        }
+        var phone = PhoneRecord.none
+        if let id = notes.workoutID {
+            let message = WatchMessage.ended(workoutID: id, at: end, copy: isSaved ? .saved(saved?.uuid) : .failed)
+            deliver(message)
+            phone = .waiting
+            // Quicker, but only before the session ends, which also closes the link to the iPhone.
+            if isMirroring, let data = message.data {
+                do {
+                    try await session.sendToRemoteWorkoutSession(data: data)
+                    phone = .reached
+                } catch { Self.log.info("The end waits for the iPhone: \(error.localizedDescription, privacy: .public)") }
             }
         }
         let perMinute = HKUnit.count().unitDivided(by: .minute())
         let summary = Summary(activity: activity, duration: saved?.duration ?? builder.elapsedTime(at: end),
                               averageHeartRate: saved?.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: perMinute),
-                              distance: distance, energy: energy, isSaved: isSaved, isOnPhone: isJoined && isReachable)
+                              distance: distance, energy: energy, isSaved: isSaved, phone: phone)
         let wasDiscarded = isDiscarding
         session.end()
         reset()
@@ -273,6 +323,7 @@ final class WatchWorkout {
         UserDefaults.standard.removeObject(forKey: Notes.key)
         isMirroring = false
         isReachable = false
+        isDescribed = false
         isDiscarding = false
         lastMirrorAttempt = .distantPast
     }
@@ -280,14 +331,14 @@ final class WatchWorkout {
 
 private extension WatchWorkout {
     enum Event: Sendable {
-        case collected
+        case collected, activated
         case state(HKWorkoutSessionState, Date, ObjectIdentifier)
         case messages([WatchMessage], ObjectIdentifier)
         case failed(ObjectIdentifier), disconnected(ObjectIdentifier)
     }
 
     /// Lines up what Apple Health reports, in order.
-    nonisolated final class Relay: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate, Sendable {
+    nonisolated final class Relay: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate, WCSessionDelegate, Sendable {
         let events: AsyncStream<Event>
         private let continuation: AsyncStream<Event>.Continuation
 
@@ -301,6 +352,9 @@ private extension WatchWorkout {
         func workoutSession(_ session: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) { continuation.yield(.messages(data.compactMap { WatchMessage($0) }, ObjectIdentifier(session))) }
         func workoutSession(_ session: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: (any Error)?) { continuation.yield(.disconnected(ObjectIdentifier(session))) }
         func workoutBuilder(_ builder: HKLiveWorkoutBuilder, didCollectDataOf types: Set<HKSampleType>) { continuation.yield(.collected) }
+        func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: (any Error)?) {
+            if state == .activated { continuation.yield(.activated) }
+        }
         func workoutBuilderDidCollectEvent(_ builder: HKLiveWorkoutBuilder) {}
     }
 }

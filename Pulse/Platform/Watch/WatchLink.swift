@@ -30,7 +30,8 @@ extension HKWorkoutSession: MirroredWorkout {
 /// and saves to Apple Health. Started on the watch alone: the iPhone only shows it, and the record comes from Apple Health.
 ///
 /// The link can break and return at any time, and one workout can begin while the last one is still being saved. So every event
-/// names its session, both sides name the workout they mean, and `SharedWorkout` remembers what the watch has not heard yet.
+/// names its session, both sides name the workout they mean, whatever matters is repeated until the other side shows that it
+/// arrived, and `SharedWorkout` remembers what is still open.
 @Observable
 final class WatchLink {
     struct Recording: Equatable {
@@ -52,11 +53,14 @@ final class WatchLink {
     private(set) var joinedID: UUID?
 
     private static let log = Logger(subsystem: "Pulse", category: "watch")
-    /// Longer than the watch takes to save. After that a session that never reported its end is forgotten.
+    /// Longer than the watch takes to save. After so much silence a session that never reported its end is forgotten.
     private static let closingTime: Duration = .seconds(20)
+
+    private static let retryTime: Duration = .seconds(2)
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private let relay = Relay()
+    @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let startWatchApp: (HKHealthStore, HKWorkoutConfiguration) async throws -> Void
     @ObservationIgnored private var consumer: Task<Void, Never>?
     @ObservationIgnored private weak var services: AppServices?
@@ -66,14 +70,16 @@ final class WatchLink {
     @ObservationIgnored private var status: WatchMessage.Status?
     /// Ended on one side and not yet on the other. Nothing may join it any more.
     @ObservationIgnored private var isClosing = false
+    /// What the watch was told to end, until it does.
+    @ObservationIgnored private var closing: SharedWorkout?
+    @ObservationIgnored private var lastHeard = ContinuousClock.now
     /// The last pause or continuation asked for here that the session has not confirmed.
     @ObservationIgnored private var wantsPause: Bool?
     /// A workout began while the previous session was closing.
     @ObservationIgnored private var asksAfterClosing = false
-    /// The watch ended a shared workout while its data was not open.
-    @ObservationIgnored private var missedEnd: (id: UUID, date: Date)?
 
-    init(startWatchApp: @escaping (HKHealthStore, HKWorkoutConfiguration) async throws -> Void = { try await $0.startWatchApp(toHandle: $1) }) {
+    init(preferences: Preferences, startWatchApp: @escaping (HKHealthStore, HKWorkoutConfiguration) async throws -> Void = { try await $0.startWatchApp(toHandle: $1) }) {
+        self.preferences = preferences
         self.startWatchApp = startWatchApp
     }
 
@@ -113,12 +119,14 @@ final class WatchLink {
         case .attached: await resumeAfterAttaching()
         case .mirrored(let session):
             self.session = session
-            (status, isClosing, wantsPause, joinedID) = (nil, false, nil, nil)
+            (status, isClosing, closing, wantsPause, joinedID, lastHeard) = (nil, false, nil, nil, nil, .now)
             await beginReceiving()
         case .state(let state, let date, let session):
             if session === self.session { await follow(state, at: date) }
         case .messages(let messages, let session):
             for message in messages { await receive(message, from: session) }
+        case .delivered(let message):
+            if case .ended(let id, let date, let copy) = message { await workoutEndedOnWatch(id, at: date, copy: copy) }
         case .disconnected(let session):
             if session === self.session { await forgetSession() }
         }
@@ -127,9 +135,8 @@ final class WatchLink {
     /// The data was exchanged, or opened after the watch had already called.
     private func resumeAfterAttaching() async {
         guard let services else { return }
-        if let (id, date) = missedEnd {
-            missedEnd = nil
-            await services.workouts.finish(id, at: date)
+        for shared in preferences.sharedWorkouts {
+            if let end = shared.endOnWatch { await endHere(shared.id, at: end, in: services) }
         }
         guard session != nil else { return }
         await beginReceiving()
@@ -160,98 +167,129 @@ final class WatchLink {
             }
             if joinedID != nil { services?.workouts.resume(at: date) }
         case .stopped:
-            beginClosing()
-            guard let id = joinedID else { return }
+            let id = joinedID ?? status?.workoutID
             joinedID = nil
-            guard let services else { missedEnd = (id, date); return }
-            // Otherwise the average would miss the last readings.
-            await services.recorder.flush()
-            await services.workouts.finish(id, at: date)
+            beginClosing()
+            closing = nil
+            if let id { await workoutEndedOnWatch(id, at: date, copy: nil) }
         case .ended: await forgetSession()
         default: break
         }
     }
 
+    /// Says which workout it means, so it counts even if another session has begun. Arrives up to three times.
+    private func workoutEndedOnWatch(_ id: UUID, at date: Date, copy: WatchMessage.Copy?) async {
+        guard var shared = preferences.shared(id) else { return }
+        shared.copy = copy ?? shared.copy
+        if shared.end == nil { shared.endOnWatch = shared.endOnWatch ?? date }
+        preferences.keep(shared)
+        // Without the data, `resumeAfterAttaching` does the rest.
+        guard let services else { return }
+        if shared.end == nil { await endHere(id, at: date, in: services) } else if copy != nil { await noteCopy(of: shared, in: services) }
+    }
+
+    private func endHere(_ id: UUID, at date: Date, in services: AppServices) async {
+        // Otherwise the average would miss the last readings.
+        await services.recorder.flush()
+        await services.workouts.finish(id, at: date)
+    }
+
     private func receive(_ message: WatchMessage, from sender: any MirroredWorkout) async {
-        // Says which workout it means, so it counts even if another session has begun.
-        switch message {
-        case .saved(let copy, let id?): return await note(.saved(copy), for: id)
-        case .notSaved(let id?): return await note(.failed, for: id)
-        default: break
+        if case .ended(let id, let date, let copy) = message { return await workoutEndedOnWatch(id, at: date, copy: copy) }
+        if session == nil, [.running, .paused].contains(sender.state) {
+            // Given up as lost, but it is still going. Without its description nothing is decided.
+            await handle(.mirrored(sender))
+            send(.describe)
         }
         guard sender === session else { return }
+        lastHeard = .now
+        if isClosing {
+            // It still measures, so it has not heard that the workout is over.
+            if let closing { tellEnd(of: closing) }
+            return
+        }
         switch message {
         case .recording(let status):
-            guard !isClosing else { return }
             self.status = status
             recording = Recording(activity: status.activity, start: status.start, timerStart: status.date.addingTimeInterval(-status.elapsed),
                                   pausedAt: status.isPaused ? status.date : nil)
             settle()
         case .readings(let readings):
+            // Not joined yet: the save of an older workout was in the way. Joined, but the watch does not know: tell it again.
+            if status != nil, joinedID == nil || status?.workoutID != joinedID { settle() }
             for reading in readings {
                 await provider?.receive(HeartRateSample(timestamp: reading.date, bpm: reading.bpm, sourceID: Self.device.sourceID, origin: .healthKitImport))
             }
-        case .saved, .notSaved, .joined, .discard: break
+        case .ended, .joined, .discard, .describe: break
         }
     }
 
     /// Decides whose workout this is: the one that runs here, one that ended here while the watch could not hear it, or its own.
     private func settle() {
-        guard let services, let status else { return }
+        guard let services, let status, !isClosing else { return }
         if let local = services.workouts.session,
            status.workoutID.map({ $0 == local.id }) ?? (local.activity.healthActivity == status.activity.healthActivity) {
-            var shared = services.preferences.shared(local.id) ?? SharedWorkout(id: local.id, activity: local.activity, start: local.start)
-            shared.hasJoined = true
-            services.preferences.keep(shared)
+            // While it is being saved, it is settled already that the iPhone writes it to Apple Health. `workoutEnded` goes on from there.
+            guard !services.workouts.isEnding else { return }
+            var shared = preferences.shared(local.id) ?? SharedWorkout(id: local.id, activity: local.activity, start: local.start)
+            if !shared.hasJoined {
+                shared.hasJoined = true
+                preferences.keep(shared)
+                Task { [database = services.database] in
+                    do { try await database.noteShared(local.id) } catch { Self.log.error("Not noted: \(error.localizedDescription, privacy: .public)") }
+                }
+            }
             joinedID = local.id
-            send(.joined(local.activity, workoutID: local.id))
+            if status.workoutID != local.id { send(.joined(local.activity, workoutID: local.id)) }
             // The iPhone keeps the record, so its state counts, also after a time apart.
             if local.isPaused != (recording?.pausedAt != nil) { ask(toPause: local.isPaused) }
-        } else if let ended = services.preferences.sharedWorkouts.last(where: { $0.wasMeant(by: status) }) {
+        } else if let ended = preferences.sharedWorkouts.last(where: { $0.wasMeant(by: status) }) {
             close(ended)
         }
     }
 
     private func close(_ shared: SharedWorkout) {
         beginClosing()
+        closing = shared
+        // The watch ignored the request for the workout that runs here now, because it was busy with this one.
+        if let local = services?.workouts.session, preferences.shared(local.id)?.hasJoined == false { asksAfterClosing = true }
+        tellEnd(of: shared)
+    }
+
+    private func tellEnd(of shared: SharedWorkout) {
         // Never joined: the iPhone has dealt with it alone, so the watch must not add a second one.
         if shared.isDiscarded || !shared.hasJoined {
             send(.discard)
-        } else {
-            session?.stopActivity(with: shared.end)
+        } else if let session, [.running, .paused].contains(session.state) {
+            session.stopActivity(with: shared.end)
         }
-    }
-
-    private func note(_ copy: SharedWorkout.Copy, for id: UUID) async {
-        guard let services, var shared = services.preferences.shared(id) else { return }
-        shared.copy = copy
-        services.preferences.keep(shared)
-        // Still running here: noted when it is stored.
-        if shared.end != nil { await noteCopy(of: shared, in: services) }
     }
 
     private func noteCopy(of shared: SharedWorkout, in services: AppServices) async {
         do {
             if !shared.isDiscarded { try await services.database.markExported(shared.id, as: shared.healthKitID) }
-            services.preferences.forgetShared(shared.id)
+            preferences.forgetShared(shared.id)
         } catch { Self.log.error("Copy not noted: \(error.localizedDescription, privacy: .public)") }
     }
 
     // MARK: - The end of a session
 
     private func beginClosing() {
-        isClosing = true
         recording = nil
-        guard let closing = session else { return }
+        lastHeard = .now
+        guard !isClosing, let last = session else { return }
+        isClosing = true
         Task { [weak self] in
-            try? await Task.sleep(for: Self.closingTime)
-            guard let self, isClosing, session === closing else { return }
-            await forgetSession()
+            while let self, isClosing, session === last {
+                let silence = ContinuousClock.now - lastHeard
+                if silence >= Self.closingTime { return await forgetSession() }
+                try? await Task.sleep(for: Self.closingTime - silence)
+            }
         }
     }
 
     private func forgetSession() async {
-        (session, status, isClosing, wantsPause, joinedID, recording) = (nil, nil, false, nil, nil, nil)
+        (session, status, isClosing, closing, wantsPause, joinedID, recording) = (nil, nil, false, nil, nil, nil, nil)
         await provider?.unlink()
         guard asksAfterClosing else { return }
         asksAfterClosing = false
@@ -281,7 +319,13 @@ final class WatchLink {
     private func send(_ message: WatchMessage) {
         guard let session, let data = message.data else { return }
         Task {
-            do { try await session.send(data) } catch { Self.log.error("Not sent: \(error.localizedDescription, privacy: .public)") }
+            do { try await session.send(data) } catch {
+                Self.log.error("Not sent: \(error.localizedDescription, privacy: .public)")
+                // The watch would go on with a workout that is gone here. Everything else is repeated when the watch speaks.
+                guard message == .discard else { return }
+                try? await Task.sleep(for: Self.retryTime)
+                if session === self.session, closing != nil { send(message) }
+            }
         }
     }
 }
@@ -289,30 +333,32 @@ final class WatchLink {
 /// The controller tells the watch what the user did on the iPhone.
 extension WatchLink: WorkoutCompanion {
     func workoutStarted(_ id: UUID, _ activity: ActivityType, at start: Date) {
-        guard let services else { return }
-        if session != nil, !isClosing { return settle() }
-        guard isAvailable, services.preferences.usesAppleWatch, activity.runsOnWatch else { return }
-        services.preferences.keep(SharedWorkout(id: id, activity: activity, start: start))
-        if session != nil { asksAfterClosing = true } else { askWatch(toStart: activity) }
+        guard isAvailable, preferences.usesAppleWatch, activity.runsOnWatch else { return settle() }
+        preferences.keep(SharedWorkout(id: id, activity: activity, start: start))
+        if session == nil { askWatch(toStart: activity) } else if isClosing { asksAfterClosing = true } else { settle() }
     }
 
+    func workoutContinued() { settle() }
     func workoutPaused() { ask(toPause: true) }
     func workoutResumed() { ask(toPause: false) }
 
     func workoutEnded(_ id: UUID, at end: Date, isDiscarded: Bool) {
-        guard let services, var shared = services.preferences.shared(id) else { return }
+        guard let services, var shared = preferences.shared(id) else { return }
         shared.end = end
+        shared.endOnWatch = nil
         shared.isDiscarded = isDiscarded
-        services.preferences.keep(shared)
+        preferences.keep(shared)
         asksAfterClosing = false
         // The watch may have reported while the workout was being stored.
-        if shared.copy != .expected { Task { await noteCopy(of: shared, in: services) } }
-        guard joinedID == id else { return }
+        if shared.copy != nil { Task { await noteCopy(of: shared, in: services) } }
+        guard !isClosing, session != nil else { return }
+        // Otherwise the watch connected while this was being saved, or is about to.
+        guard joinedID == id || status?.workoutID == id else { return settle() }
         joinedID = nil
         close(shared)
     }
 
-    func healthKitID(for id: UUID) -> String? { services?.preferences.shared(id)?.healthKitID }
+    func healthKitID(for id: UUID) -> String? { preferences.shared(id)?.healthKitID }
 }
 
 private extension SharedWorkout {
@@ -332,6 +378,8 @@ extension WatchLink {
         case mirrored(any MirroredWorkout)
         case state(HKWorkoutSessionState, Date, any MirroredWorkout)
         case messages([WatchMessage], any MirroredWorkout)
+        /// Arrived on its own, perhaps long after the session.
+        case delivered(WatchMessage)
         case disconnected(any MirroredWorkout)
     }
 
@@ -352,6 +400,9 @@ extension WatchLink {
         func workoutSession(_ session: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) { send(.messages(data.compactMap { WatchMessage($0) }, session)) }
         func workoutSession(_ session: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: (any Error)?) { send(.disconnected(session)) }
 
+        func session(_ session: WCSession, didReceiveUserInfo info: [String: Any]) {
+            if let data = info[WatchMessage.userInfoKey] as? Data, let message = WatchMessage(data) { send(.delivered(message)) }
+        }
         private func note(_ session: WCSession) { send(.availability(session.activationState == .activated && session.isPaired && session.isWatchAppInstalled)) }
         func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: (any Error)?) { note(session) }
         func sessionWatchStateDidChange(_ session: WCSession) { note(session) }

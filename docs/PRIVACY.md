@@ -25,7 +25,7 @@ not the file; the file is protected by iOS.
 - Opening a map of a route makes Apple Maps load map images for that area.
 - Workouts you record, with their energy and distance, to Apple Health, only if you turn that on.
 - Workouts you record with Pulse on an Apple Watch are saved to Apple Health, as by every workout app on the watch. During the
-  workout your heart rate travels from the watch to your own iPhone over Apple's encrypted link.
+  workout your heart rate travels from the watch to your own iPhone over Apple's encrypted link. So does the time it ended.
 
 ## Permissions
 

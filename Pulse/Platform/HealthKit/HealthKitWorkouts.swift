@@ -20,6 +20,7 @@ nonisolated extension HealthWorkout {
         // Written by Pulse on the watch. Only a closer description of the same thing counts.
         if let raw = workout.metadata?[PulseMetadata.activity] as? String, let exact = ActivityType(rawValue: raw), exact.healthActivity == kind { activity = exact }
         self.init(activity: activity)
+        originalID = (workout.metadata?[PulseMetadata.workoutID] as? String).flatMap(UUID.init)
         if activity == .custom { title = brand ?? kind.otherTitle ?? "Other workout" }
         events = (workout.workoutEvents ?? []).sorted { $0.dateInterval.start < $1.dateInterval.start }.compactMap {
             switch $0.type {

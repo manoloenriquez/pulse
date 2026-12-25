@@ -61,6 +61,8 @@ public struct HealthWorkout: Sendable {
     public var averageHeartRate: Double?
     public var maximumHeartRate: Double?
     public var details: [WorkoutMetric: Double] = [:]
+    /// Pulse's record of the same workout, when its watch app saved this one.
+    public var originalID: UUID?
 
     public init(activity: ActivityType) { self.activity = activity }
 }

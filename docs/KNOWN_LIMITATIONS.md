@@ -59,9 +59,11 @@ Ski runs, step counts and imported files were tested with generated recordings o
 - A workout started on the watch reaches the iPhone through Apple Health when it is finished, so its detail in Pulse is what
   Apple Health keeps.
 - A workout is matched with the one on the iPhone only if both are of the same kind for Apple Health.
-- If the link breaks before the watch reports that it saved, Pulse on the iPhone does not write its own copy to Apple Health.
+- As long as the watch has not reported that it saved, Pulse on the iPhone does not write its own copy to Apple Health.
 - If a shared workout ends on the iPhone while the watch is out of reach, the watch keeps running until it is back. It then ends at
   the time the iPhone recorded. After three days without contact it has to be ended on the watch.
+- If it ends on the watch while the iPhone is out of reach, the workout on the iPhone goes on until iOS delivers the message, then
+  ends at the right time.
 - A second workout started within seconds of the last one reaches the watch only after it has finished saving.
 
 ## Apple Health

@@ -30,7 +30,7 @@ private func gzip(_ data: Data) throws -> Data {
     return output
 }
 
-private func zip(_ files: [Data], stored: Bool = false, payload: Data? = nil) throws -> Data {
+func zip(_ files: [Data], stored: Bool = false, payload: Data? = nil) throws -> Data {
     var output = Data(), directory = Data()
     for (i, file) in files.enumerated() {
         let compressed = try payload ?? (stored ? file : deflate(file))

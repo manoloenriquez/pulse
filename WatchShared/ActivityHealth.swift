@@ -125,6 +125,8 @@ nonisolated extension HKWorkoutConfiguration {
 nonisolated enum PulseMetadata {
     /// Which of Pulse's activities a workout was, where Apple Health has only a wider one, such as trail running.
     static let activity = "PulseActivity"
+    /// The iPhone's own record of the same workout. That iPhone does not import this one.
+    static let workoutID = "PulseWorkoutID"
 }
 
 nonisolated extension ActivityType {

@@ -84,7 +84,7 @@ struct AcknowledgementsView: View {
                         .font(.subheadline).foregroundStyle(Palette.textSecondary)
                 }
                 DetailSection(title: "Independence") {
-                    Text("Pulse is an independent open source project. It is not affiliated with or endorsed by WHOOP, Garmin or Apple. Product names belong to their owners.")
+                    Text("Pulse is an independent open source project. It is not affiliated with or endorsed by Apple, WHOOP, Garmin or any other brand it names. Product names belong to their owners.")
                         .font(.subheadline).foregroundStyle(Palette.textSecondary)
                 }
             }

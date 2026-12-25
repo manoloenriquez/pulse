@@ -9,6 +9,8 @@ public enum WorkoutFileError: Error, Hashable, Sendable {
     case damaged
     /// Readable, but not a workout: a planned route, a course, settings, or a track without times.
     case noWorkout
+    /// Runs for days, which no workout does. Most likely a wrong date.
+    case tooLong
     /// Larger than any real workout.
     case tooLarge
 }

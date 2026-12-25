@@ -104,6 +104,11 @@ is offered only once and may start Pulse in the background.
 - The iPhone joins if its own workout has the same Apple Health activity type. It then keeps the record; the watch saves to Apple
   Health. The record is marked `watch` until the watch reports the identifier of the saved workout, so it is never written twice
   and its copy is not imported. If the watch could not save, the mark is removed and the iPhone's own export applies.
+- What matters is repeated until the other side shows that it arrived: what the watch is doing, that it belongs to a workout on
+  the iPhone, and that this workout is over. The end on the watch also travels as a `WatchConnectivity` delivery, which waits until the
+  iPhone is in reach and works while Pulse is closed there.
+- The watch writes the identifier of the iPhone's record into its copy (`PulseWorkoutID`). An iPhone that knows the record never
+  imports the copy, not even after the record was deleted. A freshly installed Pulse does.
 - The watch copy is a different source than the iPhone app, so an unjoined workout is imported like any other.
 - watchOS reports a started link even when the iPhone is out of reach. Only a message that arrives proves the link, so the
   watch keeps trying every 30 seconds.

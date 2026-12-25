@@ -18,6 +18,22 @@ extension SettingKey where Value == UserProfile {
 extension SettingKey where Value == SourcePriority {
     public static let sourcePriority = Self("sourcePriority", defaultValue: SourcePriority())
 }
+extension SettingKey where Value == [UUID] {
+    /// Workouts recorded here that an Apple Watch took part in. Its copies in Apple Health are never imported, not even after the
+    /// record here was deleted.
+    static let sharedWorkouts = Self("sharedWorkouts", defaultValue: [])
+}
+
+extension PulseDatabase {
+    public func noteShared(_ id: UUID) async throws {
+        try await write([]) { tx in
+            let known = try tx.db.setting(.sharedWorkouts)
+            guard !known.contains(id) else { return }
+            try tx.db.execute(sql: "INSERT OR REPLACE INTO settings VALUES(?,?)",
+                              arguments: [SettingKey.sharedWorkouts.name, try json(known.suffix(4999) + [id])])
+        }
+    }
+}
 
 extension Database {
     func setting<T>(_ key: SettingKey<T>) throws -> T {

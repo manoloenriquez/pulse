@@ -17,6 +17,8 @@ struct PulseWatchApp: App {
 final class AppDelegate: NSObject, WKApplicationDelegate {
     let workout = WatchWorkout()
 
+    func applicationDidFinishLaunching() { workout.activate() }
+
     /// The user started a workout on the iPhone.
     func handle(_ configuration: HKWorkoutConfiguration) {
         Task { await workout.start(configuration.activity, isRequestedByPhone: true) }

@@ -9,6 +9,8 @@ import PulseStore
 /// Another device that takes part in the workout. Told only about what the user did here.
 protocol WorkoutCompanion: AnyObject {
     func workoutStarted(_ id: UUID, _ activity: ActivityType, at start: Date)
+    /// Picked up again after the app was closed.
+    func workoutContinued()
     func workoutPaused()
     func workoutResumed()
     func workoutEnded(_ id: UUID, at end: Date, isDiscarded: Bool)
@@ -90,7 +92,7 @@ final class WorkoutController {
     @ObservationIgnored private var restWatch: Task<Void, Never>?
     @ObservationIgnored private var writer: Task<Void, Never>?
     /// Set while the saved session is being removed, so that a late write cannot bring it back.
-    @ObservationIgnored private var isEnding = false
+    @ObservationIgnored private(set) var isEnding = false
     /// This object graph is being replaced and must not write any more.
     @ObservationIgnored private var isSuspended = false
 
@@ -213,7 +215,7 @@ final class WorkoutController {
             activityController.start(title: lockScreenTitle(new), symbolName: new.activity.symbolName, state: state, at: now)
         }
         await persist()
-        if !isResuming { companion?.workoutStarted(new.id, new.activity, at: new.start) }
+        if isResuming { companion?.workoutContinued() } else { companion?.workoutStarted(new.id, new.activity, at: new.start) }
         // Not awaited: the answer comes from another process and only decides whether a hint is shown.
         if new.activity == .strength { Task { await restNotifier.refresh() } }
     }
@@ -452,7 +454,7 @@ final class WorkoutController {
 
     /// Ended on the companion. Stored right away, since nobody may be looking at the iPhone; everything can still be edited later.
     func finish(_ id: UUID, at date: Date) async {
-        guard var finished = session, finished.id == id, !isEnding else { return }
+        guard var finished = session ?? unfinished, finished.id == id, !isEnding else { return }
         finished.finish(at: date)
         guard let draft = Self.draft(finished) else { return }
         do {
@@ -513,7 +515,7 @@ final class WorkoutController {
         guard !isEnding else { throw EndError.busy }
         isEnding = true
         defer { isEnding = false }
-        let discarded = session?.id
+        let discarded = (session ?? unfinished)?.id
         try await clear()
         if let discarded { companion?.workoutEnded(discarded, at: now, isDiscarded: true) }
     }

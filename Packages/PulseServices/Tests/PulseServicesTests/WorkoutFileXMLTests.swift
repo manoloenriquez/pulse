@@ -114,7 +114,10 @@ struct WorkoutFileXMLTests {
         #expect(night.map(\.workout.elapsedDuration) == [14 * 3600 + 600])
         // No part is clearly the workout.
         #expect(throws: WorkoutFileError.damaged) { try decode(track(run + run.map { $0 + 5 * day })) }
-        #expect(throws: WorkoutFileError.tooLarge) { try decode(track(Array(stride(from: 0, through: 3 * day, by: 600)))) }
+        let endless = track(Array(stride(from: 0, through: 3 * day, by: 600)))
+        #expect(throws: WorkoutFileError.tooLong) { try decode(endless) }
+        let archive = try WorkoutFile.read(zip([endless, track(run)]), timeZone: .gmt)
+        #expect(archive.workouts.count == 1 && archive.unreadable == 1)
     }
 
     @Test func `thinning keeps segment boundaries and endpoints`() throws {

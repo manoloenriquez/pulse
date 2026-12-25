@@ -101,7 +101,7 @@ struct FileRecording {
         let isOneRecording = main.count == points.count || Double(main.count) < 0.95 * Double(points.count)
         if !isTooLong, isOneRecording { return (start, end, points) }
         guard main.count * 2 > points.count, let first = main.first?.time, let last = main.last?.time else { throw .damaged }
-        guard last.timeIntervalSince(first) <= WorkoutImport.maximumDuration else { throw .tooLarge }
+        guard last.timeIntervalSince(first) <= WorkoutImport.maximumDuration else { throw .tooLong }
         return (first, last, main)
     }
 

@@ -103,6 +103,7 @@ extension WorkoutFileError {
         case .unsupported: "Pulse reads FIT, TCX and GPX files, also inside a ZIP. Export the original file from your watch's app or website."
         case .damaged: "The file is damaged or incomplete. Export it again and retry."
         case .noWorkout: "There is no recorded workout in it. Planned routes and settings cannot be added."
+        case .tooLong: "The recording runs for more than two days, probably because of a wrong date in the file."
         case .tooLarge: "The file is larger than any single workout. For an archive with many workouts, unpack it and choose the files you want."
         }
     }

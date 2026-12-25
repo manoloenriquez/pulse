@@ -15,6 +15,8 @@ public struct ImportBatch: Sendable {
     public var deletedExternalIDs: [String]
     /// Workouts are read again to learn more about them. One that is not stored, because it was deleted here, stays away.
     public var updatesWorkoutsOnly = false
+    /// Imported workouts that Pulse's watch app saved, with the record on the iPhone they are a copy of.
+    public var originals: [UUID: UUID] = [:]
 
     public init(
         key: String, anchor: Data, sources: [DataSource] = [], heartRate: [HeartRateSample] = [],
@@ -69,7 +71,10 @@ extension PulseDatabase {
                     try tx.markWorkoutAndMatches("external=? AND origin='imported'", id)
                     try tx.db.execute(sql: "DELETE FROM workout WHERE external=? AND origin='imported'", arguments: [id])
                 }
+                let shared = batch.originals.isEmpty ? [] : Set(try tx.db.setting(.sharedWorkouts))
                 for workout in batch.workouts {
+                    // On an iPhone that does not know the record, such as after a reinstallation, the copy is all there is.
+                    if let original = batch.originals[workout.id], try shared.contains(original) || tx.exists(original) { continue }
                     if batch.updatesWorkoutsOnly, try !tx.exists(workout.id) { continue }
                     try tx.saveImported(workout)
                 }

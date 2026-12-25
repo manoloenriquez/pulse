@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import PulseCore
+import PulseServices
 import PulseStore
 import Synchronization
 import Testing
@@ -8,7 +9,7 @@ import Testing
 
 /// A watch that runs a workout, as the iPhone sees it. The link itself exists only between real devices.
 private final class FakeWatch: MirroredWorkout {
-    struct Seen { var state = HKWorkoutSessionState.running, sent: [WatchMessage] = [], stop: Date? }
+    struct Seen { var state = HKWorkoutSessionState.running, sent: [WatchMessage] = [], stop: Date?, isDeaf = false }
     let activity: ActivityType
     let startDate: Date?
     private let seen = Mutex(Seen())
@@ -26,22 +27,30 @@ private final class FakeWatch: MirroredWorkout {
     func stopActivity(with date: Date?) { seen.withLock { ($0.state, $0.stop) = (.stopped, date) } }
     /// The commands reached the watch, but the session here has not followed yet.
     func lag(at state: HKWorkoutSessionState) { seen.withLock { $0.state = state } }
-    func send(_ data: Data) async throws { seen.withLock { $0.sent.append(contentsOf: [WatchMessage(data)].compactMap(\.self)) } }
+    /// Out of reach without the system having noticed.
+    var isDeaf: Bool { get { seen.withLock { $0.isDeaf } } set { seen.withLock { $0.isDeaf = newValue } } }
+    func send(_ data: Data) async throws {
+        try seen.withLock {
+            if $0.isDeaf { throw CancellationError() }
+            $0.sent.append(contentsOf: [WatchMessage(data)].compactMap(\.self))
+        }
+    }
 }
 
 @MainActor private final class Phone {
     let services: AppServices
     let link: WatchLink
+    let directory: URL
 
     init(usesAppleWatch: Bool = true) async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "watch-\(UUID().uuidString)")
+        directory = FileManager.default.temporaryDirectory.appending(path: "watch-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let preferences = Preferences(defaults: try #require(UserDefaults(suiteName: "watch-\(UUID().uuidString)")))
         preferences.usesAppleWatch = usesAppleWatch
         services = try AppServices(isDemo: false, directory: directory, preferences: preferences)
         try await services.start { _ in }
         let starts = Mutex<[Start]>([])
-        link = WatchLink { _, configuration in
+        link = WatchLink(preferences: preferences) { _, configuration in
             let start = Start(activity: configuration.activityType, location: configuration.locationType)
             starts.withLock { $0.append(start) }
         }
@@ -77,6 +86,9 @@ private final class FakeWatch: MirroredWorkout {
         watch.lag(at: state)
         await link.handle(.state(state, date, watch))
     }
+
+    /// Without a session, whenever the system gets to it.
+    func deliver(_ message: WatchMessage) async { await link.handle(.delivered(message)) }
 
     func finish() async throws { try await services.workouts.save(#require(services.workouts.makeDraft())) }
 
@@ -188,7 +200,7 @@ private func isSameMoment(_ a: Date?, _ b: Date?) -> Bool {
         #expect(phone.services.workouts.endedElsewhere == id)
         #expect(try await phone.stored().map(\.exportedHealthKitID) == [SharedWorkout.unknownCopy])
         // Saved while the watch was locked, so without an identifier.
-        await phone.tell(watch, .saved(nil, workoutID: id))
+        await phone.tell(watch, .ended(workoutID: id, at: .now, copy: .saved(nil)))
         #expect(try await phone.stored().map(\.exportedHealthKitID) == [SharedWorkout.unknownCopy])
         await phone.services.stop()
     }
@@ -200,7 +212,7 @@ private func isSameMoment(_ a: Date?, _ b: Date?) -> Bool {
         var draft = try #require(phone.services.workouts.makeDraft())
         await phone.change(watch, to: .stopped)
         let copy = UUID()
-        await phone.tell(watch, .saved(copy, workoutID: draft.id))
+        await phone.tell(watch, .ended(workoutID: draft.id, at: .now, copy: .saved(copy)))
         let end = try #require(try await phone.stored().first?.end)
         draft.workout.notes = "Windy"
         draft.workout.end = end.addingTimeInterval(600)
@@ -220,9 +232,12 @@ private func isSameMoment(_ a: Date?, _ b: Date?) -> Bool {
             let watch = try await phone.join()
             let id = try #require(phone.services.workouts.session?.id), copy = UUID()
             try await Task.sleep(for: .seconds(1.1))
-            if isEarly { await phone.tell(watch, .saved(copy, workoutID: id)) }
+            let ended = WatchMessage.ended(workoutID: id, at: .now, copy: .saved(copy))
+            if isEarly { await phone.tell(watch, ended) }
             await phone.change(watch, to: .stopped)
-            if !isEarly { await phone.tell(watch, .saved(copy, workoutID: id)) }
+            if !isEarly { await phone.tell(watch, ended) }
+            // The second way brings it once more.
+            await phone.deliver(ended)
             #expect(try await phone.services.database.workout(id: id)?.exportedHealthKitID == copy.uuidString)
             await phone.change(watch, to: .ended)
             #expect(phone.link.recording == nil)
@@ -240,7 +255,7 @@ private func isSameMoment(_ a: Date?, _ b: Date?) -> Bool {
 
         let second = try await phone.join()
         let secondID = try #require(phone.services.workouts.session?.id), copy = UUID()
-        await phone.tell(first, .saved(copy, workoutID: firstID))
+        await phone.tell(first, .ended(workoutID: firstID, at: .now, copy: .saved(copy)))
         // Nor does the end of the old session end the new workout.
         await phone.link.handle(.state(.stopped, .now, first))
         await phone.link.handle(.disconnected(first))
@@ -259,7 +274,7 @@ private func isSameMoment(_ a: Date?, _ b: Date?) -> Bool {
         let id = try #require(phone.services.workouts.session?.id)
         try await Task.sleep(for: .seconds(1.1))
         await phone.change(watch, to: .stopped)
-        await phone.tell(watch, .notSaved(workoutID: id))
+        await phone.tell(watch, .ended(workoutID: id, at: .now, copy: .failed))
         let workouts = try await phone.stored()
         #expect(workouts.count == 1)
         #expect(workouts.first?.exportedHealthKitID == nil)
@@ -409,6 +424,131 @@ private func isSameMoment(_ a: Date?, _ b: Date?) -> Bool {
         await phone.connect(watch)
         #expect(phone.link.joinedID == nil)
         #expect(phone.startsSeen().isEmpty)
+        await phone.services.stop()
+    }
+
+    @Test func `the watch hears again that it belongs to a workout here, until it says so`() async throws {
+        let phone = try await Phone()
+        let watch = FakeWatch(.indoorRun)
+        await phone.services.workouts.start(.indoorRun)
+        let id = try #require(phone.services.workouts.session?.id), joined = WatchMessage.joined(.indoorRun, workoutID: id)
+        watch.isDeaf = true
+        await phone.connect(watch)
+        try await Task.sleep(for: .milliseconds(100))
+        watch.isDeaf = false
+        #expect(watch.sent.isEmpty)
+        await phone.tell(watch, .readings([]))
+        #expect(await eventually { watch.sent == [joined] })
+        await phone.tell(watch, .recording(.init(activity: .indoorRun, start: .now, elapsed: 0, isRequested: true, workoutID: id)))
+        await phone.tell(watch, .readings([]))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(watch.sent == [joined])
+        await phone.services.stop()
+    }
+
+    @Test func `a workout ended on the watch out of reach ends here when the word arrives`() async throws {
+        let phone = try await Phone()
+        let watch = try await phone.join()
+        let id = try #require(phone.services.workouts.session?.id), copy = UUID()
+        try await Task.sleep(for: .seconds(1.1))
+        await phone.link.handle(.disconnected(watch))
+        let end = Date.now
+        try await Task.sleep(for: .milliseconds(300))
+        await phone.deliver(.ended(workoutID: id, at: end, copy: .saved(copy)))
+        #expect(phone.services.workouts.session == nil)
+        let stored = try #require(try await phone.services.database.workout(id: id))
+        #expect(isSameMoment(stored.end, end))
+        #expect(stored.exportedHealthKitID == copy.uuidString)
+        // Nothing left to remember.
+        #expect(await eventually { phone.services.preferences.sharedWorkouts.isEmpty })
+        await phone.services.stop()
+    }
+
+    @Test func `a discard that did not arrive is repeated`() async throws {
+        let phone = try await Phone()
+        let watch = try await phone.join()
+        #expect(await eventually { !watch.sent.isEmpty })
+        watch.isDeaf = true
+        try await phone.services.workouts.discard()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(watch.sent.last != .discard)
+        watch.isDeaf = false
+        // It is still measuring.
+        await phone.tell(watch, .readings([]))
+        #expect(await eventually { watch.sent.last == .discard })
+        await phone.services.stop()
+    }
+
+    @Test func `a session given up as lost is taken back when it speaks`() async throws {
+        let phone = try await Phone()
+        let watch = try await phone.join()
+        let id = try #require(phone.services.workouts.session?.id)
+        await phone.link.handle(.disconnected(watch))
+        await phone.tell(watch, .readings([]))
+        #expect(await eventually { watch.sent.last == .describe })
+        #expect(phone.link.joinedID == nil)
+        await phone.tell(watch, .recording(.init(activity: .indoorRun, start: .now, elapsed: 0, workoutID: id)))
+        #expect(phone.link.joinedID == id)
+        await phone.services.stop()
+    }
+
+    @Test func `a workout the busy watch ignored is asked for again`() async throws {
+        let phone = try await Phone()
+        let first = try await phone.join()
+        let firstID = try #require(phone.services.workouts.session?.id)
+        try await Task.sleep(for: .seconds(1.1))
+        await phone.link.handle(.disconnected(first))
+        try await phone.finish()
+        await phone.services.workouts.start(.strength)
+        #expect(await eventually { phone.startsSeen().count == 2 })
+        // The watch was still running the first one.
+        let back = FakeWatch(.indoorRun)
+        await phone.connect(back, workoutID: firstID)
+        #expect(back.state == .stopped)
+        await phone.change(back, to: .stopped)
+        await phone.change(back, to: .ended)
+        #expect(await eventually { phone.startsSeen().count == 3 })
+        #expect(phone.startsSeen().last?.activity == ActivityType.strength.healthActivity)
+        #expect(phone.services.workouts.session != nil)
+        await phone.services.stop()
+    }
+
+    @Test func `an old workout that the watch still runs is discarded there too`() async throws {
+        let phone = try await Phone()
+        // Pulse opens again hours after it was closed during this one.
+        let running = WorkoutSession(activity: .indoorRun, title: nil, start: .now.addingTimeInterval(-10 * 3600), timeZoneIdentifier: "UTC")
+        phone.services.preferences.keep(SharedWorkout(id: running.id, activity: .indoorRun, start: running.start, hasJoined: true))
+        try await phone.services.database.saveActiveSession(StoredWorkoutSession(running).encoded())
+        let later = try AppServices(isDemo: false, directory: phone.directory, preferences: phone.services.preferences)
+        try await later.start { _ in }
+        try #require(later.workouts.needsDecision)
+        phone.link.attach(later)
+        let watch = FakeWatch(.indoorRun)
+        await phone.connect(watch, workoutID: running.id)
+        try await later.workouts.discard()
+        #expect(await eventually { watch.sent.last == .discard })
+        await later.stop()
+    }
+
+    @Test func `a copy of the watch is not imported again after its workout was deleted`() async throws {
+        let phone = try await Phone()
+        _ = try await phone.join()
+        let id = try #require(phone.services.workouts.session?.id), copy = UUID()
+        try await Task.sleep(for: .milliseconds(200))
+        try await phone.services.workouts.discard()
+        let start = Date.now.addingTimeInterval(-600), database = phone.services.database
+        func batch(of original: UUID) -> ImportBatch {
+            var batch = ImportBatch(key: "w", anchor: Data([1]), workouts: [
+                Workout(id: copy, activity: .indoorRun, start: start, end: .now, timeZoneIdentifier: "UTC", origin: .imported,
+                        sourceID: SourceID("healthkit.watch"), externalID: copy.uuidString)])
+            batch.originals[copy] = original
+            return batch
+        }
+        try await database.commitImport(batch(of: id))
+        #expect(try await phone.stored().isEmpty)
+        // On an iPhone that never had the record it is worth having.
+        try await database.commitImport(batch(of: UUID()))
+        #expect(try await phone.stored().map(\.id) == [copy])
         await phone.services.stop()
     }
 }

@@ -20,6 +20,7 @@ extension HealthRecord {
         case (.heartbeatSeries, .beats(let beats)):
             batch.rr += runs(beats, sourceID: sourceID)
         case (.workout, .workout(let details)):
+            batch.originals[id] = details.originalID
             batch.workouts.append(Workout(
                 id: id, activity: details.activity, title: details.title, start: start, end: end,
                 timeZoneIdentifier: zone, pauses: details.pauses(start: start, end: end),

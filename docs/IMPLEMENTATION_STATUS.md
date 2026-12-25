@@ -44,3 +44,5 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 - [x] Independent review by a second model, two rounds. First: 24 distinct findings, 23 fixed, 1 answered with a measurement
   (a single lost beat notification, see KNOWN_LIMITATIONS.md). Second: 20 findings, all fixed. The fixes of the second
   round are covered by tests but were not reviewed again
+- [x] Independent review of wearables, sports and the watch app, two rounds by fresh reviewers. First: 22 findings, all fixed. Second: 10
+  findings, all fixed. The last fixes are covered by tests but were not reviewed again

@@ -23,18 +23,30 @@ nonisolated enum WatchMessage: Codable, Sendable, Hashable {
         var workoutID: UUID?
     }
 
+    /// The watch's own copy of a workout that the iPhone records.
+    enum Copy: Codable, Sendable, Hashable {
+        /// In Apple Health. A locked watch does not tell under which identifier.
+        case saved(UUID?)
+        /// Discarded on the watch, or not accepted by Apple Health.
+        case failed
+    }
+
     // From the watch.
     case recording(Status)
     case readings([Reading])
-    /// The watch saved the workout to Apple Health. A locked watch does not tell under which identifier.
-    case saved(UUID?, workoutID: UUID?)
-    case notSaved(workoutID: UUID?)
+    /// A workout that the iPhone records is over on the watch. Sent over the link, and again as a delivery that waits until the
+    /// iPhone is in reach.
+    case ended(workoutID: UUID, at: Date, copy: Copy)
 
     // From the iPhone.
     /// The iPhone keeps the record of this workout under this identifier. The watch measures and shows it.
     case joined(ActivityType, workoutID: UUID)
     case discard
+    /// Asks for `recording` again.
+    case describe
 
+    /// For deliveries outside a workout session.
+    static let userInfoKey = "message"
     var data: Data? { try? JSONEncoder().encode(self) }
     init?(_ data: Data) {
         guard let value = try? JSONDecoder().decode(Self.self, from: data) else { return nil }

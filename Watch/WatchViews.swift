@@ -116,6 +116,8 @@ private struct WatchControls: View {
                 if !workout.isJoined { Button("Discard", systemImage: "trash", role: .destructive) { confirmsDiscard = true }.tint(Palette.heart) }
             }
         }
+        // From then on the iPhone keeps the record, so it cannot be thrown away here.
+        .onChange(of: workout.isJoined) { if workout.isJoined { confirmsDiscard = false } }
         .confirmationDialog("Discard this workout?", isPresented: $confirmsDiscard) {
             Button("Discard", role: .destructive) { workout.discard() }
         } message: { Text("Nothing is saved.") }
@@ -145,8 +147,12 @@ struct WatchSummaryView: View {
     }
 
     private var note: String {
-        guard summary.isSaved else { return summary.isOnPhone ? "Not saved to Apple Health. Pulse on your iPhone has the workout." : "The workout could not be saved to Apple Health." }
-        return summary.isOnPhone ? "Saved in Pulse on your iPhone and in Apple Health." : "Saved to Apple Health. Pulse on your iPhone reads it from there."
+        let health = summary.isSaved ? "Saved to Apple Health." : "The workout could not be saved to Apple Health."
+        return switch summary.phone {
+        case .none: summary.isSaved ? health + " Pulse on your iPhone reads it from there." : health
+        case .reached: health + " Pulse on your iPhone has it too."
+        case .waiting: health + " Your iPhone is out of reach. The workout in Pulse ends there when it is back."
+        }
     }
 
     private func line(_ name: String, _ value: String) -> some View {

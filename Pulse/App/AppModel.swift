@@ -22,7 +22,7 @@ final class AppModel {
 
     let preferences: Preferences
     let router = Router()
-    let watch = WatchLink()
+    let watch: WatchLink
     let notifications: NotificationScheduler
     private(set) var phase: Phase = .launching
     private(set) var services: AppServices?
@@ -56,6 +56,7 @@ final class AppModel {
         }
         if arguments.isUITesting { preferences.demoScenario = arguments.scenario ?? .steady }
         if let appearance = arguments.appearance { preferences.appearance = appearance }
+        watch = WatchLink(preferences: preferences)
         notifications = NotificationScheduler(preferences: preferences)
         if let link = arguments.link { router.open(link) }
         // An export that was being shared when the app was closed.
