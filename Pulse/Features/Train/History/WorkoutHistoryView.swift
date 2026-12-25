@@ -51,7 +51,7 @@ struct WorkoutHistoryView: View {
                 EmptyState(symbol: "magnifyingglass", title: "Nothing matches", message: "Try another name, exercise or activity.").listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden)
+        .listStyle(.plain).listSectionSpacing(0).contentMargins(.top, 0, for: .scrollContent).scrollContentBackground(.hidden)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name, exercise or note")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -73,7 +73,7 @@ struct WorkoutHistoryView: View {
             Text(month.title).font(.headline).foregroundStyle(Palette.textPrimary)
             Spacer()
             Text("\(month.entries.count == 1 ? "1 workout" : "\(month.entries.count) workouts"), \(MetricFormatter.duration(minutes: month.minutes))")
-                .font(.subheadline.monospacedDigit()).foregroundStyle(Palette.textSecondary)
+                .font(.subheadline.monospacedDigit()).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.trailing)
         }
         .padding(.vertical, Space.xs)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)

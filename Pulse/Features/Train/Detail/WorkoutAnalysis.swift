@@ -49,8 +49,8 @@ nonisolated struct WorkoutAnalysis: Sendable {
         if points.count > 1 {
             let track = RouteTrack(stored: points, start: workout.start, pauses: workout.pauses, activity: workout.activity)
             result.route = track.segments.map { RouteGeometry.thinned($0, to: 1_500) }
-            result.splits = track.splits(every: profile.units.splitMeters, until: workout.activeDuration)
-            result.speed = speeds(track.samples, over: max(20, workout.activeDuration / 90))
+            result.splits = track.splits(every: profile.units.splitMeters, until: workout.activeDuration, recorded: workout.distanceMeters)
+            result.speed = speeds(track.samples, over: max(20, workout.activeDuration / 90), scale: track.scale(toRecorded: workout.distanceMeters))
             if track.hasAltitude { result.elevation = elevations(track.samples) }
         }
 
@@ -83,14 +83,14 @@ nonisolated struct WorkoutAnalysis: Sendable {
         return result
     }
 
-    static func speeds(_ samples: [RouteTrack.Sample], over window: TimeInterval) -> [Point] {
+    static func speeds(_ samples: [RouteTrack.Sample], over window: TimeInterval, scale: Double = 1) -> [Point] {
         var result: [Point] = []
         guard var from = samples.first else { return [] }
         for sample in samples.dropFirst() {
             if sample.segment != from.segment { from = sample; continue }
             let time = sample.activeTime - from.activeTime
             guard time >= window else { continue }
-            result.append(Point(date: sample.point.timestamp, value: (sample.distance - from.distance) / time, segment: sample.segment))
+            result.append(Point(date: sample.point.timestamp, value: (sample.distance - from.distance) * scale / time, segment: sample.segment))
             from = sample
         }
         return result

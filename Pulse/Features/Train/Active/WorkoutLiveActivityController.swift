@@ -20,7 +20,9 @@ final class WorkoutLiveActivityController {
     private var queue: Task<Void, Never>?
 
     func start(title: String, symbolName: String, state: State, at date: Date) {
-        endAll(except: nil)
+        activityID = nil
+        // Ending runs later than the request below, so it has to know which activity is the new one.
+        defer { endAll(except: activityID) }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         do {
             let activity = try Activity.request(attributes: WorkoutActivityAttributes(title: title, symbolName: symbolName),

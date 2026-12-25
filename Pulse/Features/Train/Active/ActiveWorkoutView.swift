@@ -78,6 +78,10 @@ struct ActiveWorkoutView: View {
                 }
             }
             .screenBackground()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                // Time and heart rate stay in sight however long the list of sets is.
+                if session.activity == .strength { StrengthStatusLine(session: session, zones: workouts.zones) }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ActiveControls(session: session, finish: { review = workouts.makeDraft() }, discard: { asksToDiscard = true })
             }
@@ -85,6 +89,16 @@ struct ActiveWorkoutView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Minimise", systemImage: "chevron.down") { dismiss() }.accessibilityIdentifier("active.minimize")
+                }
+                if let exercise = currentExercise(session) {
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 0) {
+                            Text(exercise).font(.headline).foregroundStyle(Palette.textPrimary)
+                            Text(session.displayTitle).font(.caption).foregroundStyle(Palette.textSecondary)
+                        }
+                        .lineLimit(1)
+                        .accessibilityElement(children: .combine)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Options", systemImage: "ellipsis") {
@@ -95,6 +109,11 @@ struct ActiveWorkoutView: View {
                 KeyboardDoneToolbar()
             }
         }
+    }
+
+    private func currentExercise(_ session: WorkoutSession) -> String? {
+        let log = session.strength
+        return log.nextSetID.flatMap(log.item(containing:)).map { workouts.reference.name($0.exerciseID) }
     }
 
     @ViewBuilder private func layout(_ session: WorkoutSession) -> some View {
@@ -225,7 +244,6 @@ private struct StrengthWorkoutLayout: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
-            StrengthStatusLine(session: session, zones: workouts.zones)
             if session.strength.isEmpty {
                 EmptyState(symbol: "dumbbell", title: "Add your first exercise", message: "Pulse fills in what you lifted last time, so a set takes one tap.")
             } else {
@@ -255,6 +273,8 @@ private struct StrengthStatusLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
         }
+        .padding(.horizontal, Space.l).padding(.vertical, Space.s)
+        .background { Palette.background.overlay(alignment: .bottom) { RowDivider() } }
     }
 
     private var caption: String {
@@ -333,8 +353,7 @@ private struct ActiveControls: View {
                 }
             }
         }
-        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
-        .background { Palette.background.overlay(alignment: .top) { RowDivider() }.ignoresSafeArea() }
+        .bottomBar()
         .motionAware(value: session.phase)
         .motionAware(value: session.rest)
     }
@@ -365,18 +384,22 @@ private struct RestBar: View {
 
     var body: some View {
         VStack(spacing: Space.s) {
-            HStack(spacing: Space.s) {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.xs)) : AnyLayout(HStackLayout(spacing: Space.s))
+            layout {
                 TimelineView(.periodic(from: rest.start, by: 1)) { context in
                     // Rounded up, so it starts at the full rest and ends on 0:01.
                     Text(MetricFormatter.clock(rest.remaining(at: context.date).rounded(.up))).font(.metric(.largeTitle)).foregroundStyle(Palette.textPrimary)
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
                 .accessibilityLabel("Rest")
-                Spacer(minLength: 0)
-                adjust("−15", label: "15 seconds less", by: -15)
-                adjust("+15", label: "15 seconds more", by: 15)
-                Button("Skip") { workouts.skipRest() }.modifier(RestButton()).accessibilityIdentifier("rest.skip")
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                HStack(spacing: Space.s) {
+                    adjust("−15", label: "15 seconds less", by: -15)
+                    adjust("+15", label: "15 seconds more", by: 15)
+                    Button("Skip") { workouts.skipRest() }.modifier(RestButton()).accessibilityIdentifier("rest.skip")
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             ProgressView(timerInterval: rest.start...max(rest.end, rest.start), countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
                 .tint(Palette.strain).accessibilityHidden(true)
             if notifier.canAsk { question }
@@ -384,13 +407,15 @@ private struct RestBar: View {
     }
 
     private var question: some View {
-        HStack {
-            Text("Get an alert when rest ends?").font(.footnote).foregroundStyle(Palette.textSecondary)
-            Spacer(minLength: Space.s)
-            Button("Not now") { notifier.decline() }.foregroundStyle(Palette.textSecondary)
-            Button("Turn on") { Task { await notifier.ask(); workouts.adjustRest(by: 0) } }.foregroundStyle(Palette.recovery)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.l))
+        return layout {
+            Text("Get an alert when rest ends?").font(.footnote).foregroundStyle(Palette.textSecondary).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: Space.l) {
+                Button { notifier.decline() } label: { Text("Not now").frame(minHeight: 44) }.foregroundStyle(Palette.textSecondary)
+                Button { Task { await notifier.ask(); workouts.adjustRest(by: 0) } } label: { Text("Turn on").frame(minHeight: 44) }.foregroundStyle(Palette.recovery)
+            }
         }
-        .font(.footnote.weight(.semibold)).frame(minHeight: 44)
+        .font(.footnote.weight(.semibold))
     }
 
     private func adjust(_ title: String, label: String, by seconds: TimeInterval) -> some View {
@@ -403,7 +428,7 @@ private struct RestBar: View {
         }
         private struct Style: ButtonStyle {
             func makeBody(configuration: Configuration) -> some View {
-                configuration.label.lineLimit(1).minimumScaleFactor(0.6).frame(width: 60, height: 52)
+                configuration.label.lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, Space.xs).frame(minWidth: 60, minHeight: 52)
                     .background(Palette.elevated, in: .rect(cornerRadius: Radius.control, style: .continuous)).opacity(configuration.isPressed ? 0.6 : 1)
             }
         }
@@ -424,8 +449,8 @@ private struct UnfinishedWorkoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
             Spacer()
-            Text("Finish your \(session.displayTitle.lowercased()) workout?").font(.largeTitle.weight(.semibold)).foregroundStyle(Palette.textPrimary)
-            Text("It started \(session.start.formatted(.dateTime.weekday(.wide).hour().minute())). Pulse last recorded something at \(session.lastActivity.formatted(date: .omitted, time: .shortened)), after \(MetricFormatter.duration(minutes: session.activeTime(at: session.lastActivity) / 60)).")
+            Text("Finish your last workout?").font(.largeTitle.weight(.semibold)).foregroundStyle(Palette.textPrimary)
+            Text("\(session.displayTitle) started \(session.start.formatted(.dateTime.weekday(.wide).hour().minute())). Pulse last recorded something at \(session.lastActivity.formatted(date: .omitted, time: .shortened)), after \(MetricFormatter.duration(minutes: session.activeTime(at: session.lastActivity) / 60)).")
                 .font(.body).foregroundStyle(Palette.textSecondary)
             Spacer()
             PrimaryActionButton("Finish at \(session.lastActivity.formatted(date: .omitted, time: .shortened))", action: review)

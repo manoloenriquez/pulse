@@ -93,7 +93,7 @@ struct StartWorkoutView: View {
     private func tile(_ activity: ActivityType) -> some View {
         Button { choose(activity) } label: {
             HStack(spacing: Space.m) {
-                Image(systemName: activity.symbolName).font(.title3.weight(.medium)).foregroundStyle(Palette.strain).frame(width: 30).accessibilityHidden(true)
+                Image(systemName: activity.symbolName).font(.title3.weight(.medium)).foregroundStyle(Palette.strain).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 30).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(activity.title).font(.body.weight(.medium)).foregroundStyle(Palette.textPrimary).multilineTextAlignment(.leading)
                     if !activity.supportsLiveTracking { Text("Log afterwards").font(.caption).foregroundStyle(Palette.textSecondary) }

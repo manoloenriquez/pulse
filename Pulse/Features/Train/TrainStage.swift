@@ -61,6 +61,14 @@ enum TrainStage {
         }
     }
 
+    /// The demo has no workout from another app.
+    static func imported(now: Date) -> Workout {
+        let start = now.addingTimeInterval(-5 * 3_600)
+        return Workout(id: UUID(uuidString: "7E1D3C52-0B3B-4C57-9B0D-2F1A5B8C9D10") ?? UUID(), activity: .cycling, start: start, end: start.addingTimeInterval(3_120),
+                       timeZoneIdentifier: TimeZone.current.identifier, origin: .imported, sourceID: .healthKitMerged, distanceMeters: 21_400,
+                       activeEnergyKilocalories: 512, elevationGainMeters: 164, averageHeartRate: 132, maximumHeartRate: 158)
+    }
+
     /// Where the Train tab goes first.
     static func route(among workouts: [Workout]) -> Route? {
         func first(_ matches: (Workout) -> Bool) -> Route? { workouts.first(where: matches).map { .workout($0.id) } }
@@ -75,7 +83,12 @@ enum TrainStage {
         }
     }
 
-    /// `-train edit|manual|library` opens a sheet instead.
-    static var sheet: String? { value("-train") }
+    /// `-train log|library|template` opens a sheet instead. Given once, so going back does not open it again.
+    static func takeSheet() -> String? {
+        defer { wasTaken = true }
+        return wasTaken ? nil : value("-train")
+    }
+
+    private static var wasTaken = false
 }
 #endif

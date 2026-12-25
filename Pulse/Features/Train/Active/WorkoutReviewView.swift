@@ -51,9 +51,6 @@ struct WorkoutReviewView: View {
                         Toggle("Save exercises as a template", isOn: $savesTemplate).font(.body).tint(Palette.recovery)
                     }
                     if failed { Text("The workout could not be saved. It is still running, so nothing is lost. Try again.").font(.subheadline).foregroundStyle(Palette.caution) }
-                    Button("Discard workout", role: .destructive) { asksToDiscard = true }
-                        .font(.body.weight(.medium)).foregroundStyle(Palette.caution).frame(maxWidth: .infinity, minHeight: 44)
-                        .accessibilityIdentifier("finish.discard")
                 }
                 .padding(Space.l)
             }
@@ -62,11 +59,14 @@ struct WorkoutReviewView: View {
             .navigationTitle("Review").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Keep going") { dismiss() }.accessibilityIdentifier("finish.back") }
+                // Far from Save, so neither is hit by mistake.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Discard", role: .destructive) { asksToDiscard = true }.tint(Palette.caution).accessibilityIdentifier("finish.discard")
+                }
                 KeyboardDoneToolbar()
             }
             .safeAreaInset(edge: .bottom) {
-                PrimaryActionButton("Save workout", isBusy: isSaving, action: save).padding(Space.l).background(.bar)
-                    .accessibilityIdentifier("finish.save")
+                PrimaryActionButton("Save workout", isBusy: isSaving, action: save).accessibilityIdentifier("finish.save").bottomBar()
             }
             .confirmationDialog("Discard this workout?", isPresented: $asksToDiscard, titleVisibility: .visible) {
                 Button("Discard workout", role: .destructive, action: onDiscard)

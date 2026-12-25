@@ -179,8 +179,23 @@ public struct RouteTrack: Sendable, Hashable {
         return time / moved
     }
 
+    /// How far the recorded distance is from this line, as a factor. Another app may measure with a foot pod or
+    /// smooth the line differently; its total is the one shown, so splits and pace follow it. 1 when the two are
+    /// too far apart to describe the same movement.
+    public func scale(toRecorded recorded: Double?) -> Double {
+        guard let recorded, recorded > 0, distance > 0 else { return 1 }
+        let scale = recorded / distance
+        return (0.8...1.25).contains(scale) ? scale : 1
+    }
+
     /// Splits of `length` metres in active time. The unfinished one at the end is marked partial.
-    public func splits(every length: Double, until activeTime: TimeInterval? = nil) -> [Split] {
+    public func splits(every length: Double, until activeTime: TimeInterval? = nil, recorded: Double? = nil) -> [Split] {
+        let scale = scale(toRecorded: recorded)
+        guard scale == 1 else {
+            return splits(every: length / scale, until: activeTime).map {
+                Split(index: $0.index, distance: $0.distance * scale, duration: $0.duration, elevationGain: $0.elevationGain, isPartial: $0.isPartial)
+            }
+        }
         guard length > 0, let end = samples.last, end.distance > 0 else { return [] }
         var splits: [Split] = []
         var startTime = 0.0, startClimb = 0.0, boundary = length

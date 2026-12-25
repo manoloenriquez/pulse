@@ -197,7 +197,7 @@ struct WorkoutReport: View {
         let origin = switch workout.origin {
         case .tracked: "Recorded with Pulse"
         case .manual: "Entered by you"
-        case .imported: "Imported from \(history.sourceName(workout.sourceID))"
+        case .imported: "Imported from \(workout.sourceID == .healthKitMerged ? "Apple Health" : history.sourceName(workout.sourceID))"
         }
         return kind + origin
     }

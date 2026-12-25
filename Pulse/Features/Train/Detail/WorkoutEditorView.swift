@@ -61,7 +61,8 @@ struct WorkoutEditorView: View {
                     Picker("Activity", selection: workout.activity) {
                         ForEach(ActivityType.startOrder) { Text($0.title).tag($0) }
                     }
-                    .tint(Palette.textPrimary)
+                    // The menu keeps space at its end; the value lines up with the rows below without it.
+                    .tint(Palette.textPrimary).padding(.trailing, -Space.m)
                 }
                 RowDivider()
                 row("Name") {

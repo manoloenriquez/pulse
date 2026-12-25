@@ -53,8 +53,7 @@ struct TemplatePreview: View {
             }
             .safeAreaInset(edge: .bottom) {
                 PrimaryActionButton("Start \(shown.name)") { onStart(shown) }
-                    .disabled(shown.entries.isEmpty).padding(Space.l).background(.bar)
-                    .accessibilityIdentifier("template.start")
+                    .disabled(shown.entries.isEmpty).accessibilityIdentifier("template.start").bottomBar()
             }
             .confirmationDialog("Delete \(shown.name)?", isPresented: $asksToDelete, titleVisibility: .visible) {
                 Button("Delete template", role: .destructive, action: delete)

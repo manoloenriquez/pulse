@@ -135,13 +135,19 @@ struct SetCard: View {
         .sensoryFeedback(.selection, trigger: value)
     }
 
+    private var toggleTitle: String { entry.isCompleted ? "Not done yet" : "Complete set" }
+
     @ViewBuilder private var footer: some View {
         if isLive {
             HStack(spacing: Space.s) {
                 options
                 Button(action: onToggle) {
-                    Label(entry.isCompleted ? "Not done yet" : "Complete set", systemImage: entry.isCompleted ? "arrow.uturn.backward" : "checkmark")
-                        .font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 60)
+                    Group {
+                        if typeSize.isAccessibilitySize { Text(toggleTitle) } else {
+                            Label(toggleTitle, systemImage: entry.isCompleted ? "arrow.uturn.backward" : "checkmark")
+                        }
+                    }
+                    .font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 60)
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .accessibilityIdentifier("set.complete.\(number)")

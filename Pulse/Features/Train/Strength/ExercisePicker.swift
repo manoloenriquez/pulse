@@ -40,8 +40,7 @@ struct ExercisePicker: View {
                             onPick(picked)
                             dismiss()
                         }
-                        .padding(Space.l).background(.bar)
-                        .accessibilityIdentifier("exercises.add")
+                        .accessibilityIdentifier("exercises.add").bottomBar()
                     }
                 }
                 .navigationDestination(for: String.self) { ExerciseDetailView(id: $0, linksToWorkouts: false) }
@@ -77,7 +76,7 @@ struct ExercisePicker: View {
                 Toggle("Show archived", isOn: $showsArchived).listRowBackground(Palette.surface)
             }
         }
-        .listStyle(.plain)
+        .listStyle(.plain).listSectionSpacing(0).contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden).screenBackground()
         .scrollDismissesKeyboard(.immediately)
     }

@@ -136,13 +136,14 @@ struct TrainView: View {
 
     #if DEBUG
     private func openStage() async {
-        guard TrainStage.sheet != nil, let services else { return }
+        guard let services, let name = TrainStage.takeSheet() else { return }
         let now = services.now()
+        if name == "imported" { try? await services.database.save(workout: TrainStage.imported(now: now)) }
         let workouts = (try? await services.database.workouts(in: DateInterval(start: now.addingTimeInterval(-60 * 86_400), end: now))) ?? []
-        switch TrainStage.sheet {
-        case "library"?: sheet = .library
-        case "log"?: sheet = .log
-        case "template"?: sheet = overview?.templates.first.map(Sheet.template) ?? .newTemplate
+        switch name {
+        case "library": sheet = .library
+        case "log": sheet = .log
+        case "template": sheet = (try? await services.database.templates())?.first.map(Sheet.template) ?? .newTemplate
         default: if let route = TrainStage.route(among: workouts.reversed()) { router.paths[.train] = [route] }
         }
     }

@@ -90,6 +90,19 @@ private func session(_ activity: ActivityType = .outdoorRun) -> WorkoutSession {
         #expect(abs(miles[0].duration - 1609.344 / 4) < 0.5)
     }
 
+    @Test func `splits follow a recorded distance that differs a little from the line`() {
+        var session = session()
+        for second in stride(from: 0.0, through: 600, by: 3) { session.add(point(second, meters: second * 4)) }
+        // The line is 2,400 m; the recording says 2,200 m.
+        let splits = session.track.splits(every: 1000, recorded: 2_200)
+        #expect(splits.count == 3)
+        #expect(abs(splits[0].duration - 250 * 2_400 / 2_200) < 0.5)
+        #expect(abs(splits[0].distance - 1000) < 0.001)
+        #expect(abs(splits.map(\.distance).reduce(0, +) - 2_200) < 1)
+        // A total that cannot belong to the line is ignored.
+        #expect(session.track.splits(every: 1000, recorded: 9_000) == session.track.splits(every: 1000))
+    }
+
     @Test func `a split across a pause counts neither the rest nor the walk`() {
         var session = session()
         for second in stride(from: 0.0, through: 200, by: 2) { session.add(point(second, meters: second * 4)) }

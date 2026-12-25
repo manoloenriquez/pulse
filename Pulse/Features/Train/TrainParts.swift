@@ -92,6 +92,7 @@ struct WorkoutRow: View {
         HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: Space.m) {
             Image(systemName: workout.activity.symbolName)
                 .font(.body.weight(.medium)).foregroundStyle(Palette.strain)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .frame(width: 40, height: 40)
                 .background(Palette.elevated, in: .rect(cornerRadius: Radius.small, style: .continuous))
                 .accessibilityHidden(true)
@@ -127,6 +128,14 @@ struct WorkoutRow: View {
 
 struct RowDivider: View {
     var body: some View { Rectangle().fill(Palette.hairline).frame(height: 1).accessibilityHidden(true) }
+}
+
+extension View {
+    /// Actions pinned to the bottom of a screen or sheet, set apart by a line instead of a material.
+    func bottomBar() -> some View {
+        padding(.horizontal, Space.l).padding(.vertical, Space.m)
+            .background { Palette.background.overlay(alignment: .top) { RowDivider() }.ignoresSafeArea() }
+    }
 }
 
 /// A plain row that opens something.
