@@ -19,6 +19,42 @@ public enum WorkoutFile {
     /// - Parameter timeZone: Used when the file does not say where it was recorded. Files hardly ever do.
     /// - Returns: At least one workout, in the order of time. A file can hold several, such as a triathlon.
     public static func read(_ data: Data, timeZone: TimeZone) throws(WorkoutFileError) -> [WorkoutImport] {
-        throw .unsupported
+        guard data.count <= 64 * 1024 * 1024 else { throw .tooLarge }
+        let reader = WorkoutReader(timeZone: timeZone)
+        try reader.read(Data(data), container: .file)
+        guard !reader.items.isEmpty else { throw reader.recognised ? .noWorkout : .unsupported }
+        return reader.items.sorted { $0.workout.start < $1.workout.start }
+    }
+}
+
+/// The limits apply to the entire import, including every member of an archive or chain.
+final class WorkoutReader {
+    let timeZone: TimeZone
+    let validDates = Date(timeIntervalSince1970: 631_152_000)...Date().addingTimeInterval(86_400)
+    var items: [WorkoutImport] = []
+    var recognised = false
+    var remainingBytes = 128 * 1024 * 1024
+    var remainingRecords = 1_000_000
+
+    init(timeZone: TimeZone) {
+        self.timeZone = timeZone
+    }
+
+    enum Container { case file, zip, gzip }
+
+    func read(_ data: Data, container: Container) throws(WorkoutFileError) {
+        if data.starts(with: [0x50, 0x4B, 3, 4]) || data.starts(with: [0x50, 0x4B, 5, 6]) {
+            guard container == .file else { throw .unsupported }
+            try readZIP(data)
+        } else if data.starts(with: [0x1F, 0x8B]) {
+            // Bulk exports may wrap individual recordings in gzip.
+            guard container != .gzip else { throw .unsupported }
+            try readGzip(data)
+        } else if data.dropFirst(8).starts(with: ".FIT".utf8) {
+            recognised = true
+            try readFIT(Array(data))
+        } else {
+            try XMLWorkout(reader: self).read(data)
+        }
     }
 }
