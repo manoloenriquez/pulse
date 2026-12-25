@@ -177,6 +177,7 @@ struct HeartRateDetailView: View {
     @Environment(Router.self) private var router
     @Environment(\.services) private var services
     @State private var gaps: [RecordingGap] = []
+    @State private var sources: [SourceID] = []
 
     var body: some View {
         let summary = history.summary(for: day)
@@ -209,10 +210,13 @@ struct HeartRateDetailView: View {
                     }
                 }
             }
-            MethodSection(metric: .heartRate, source: summary?.valueSources[.heartRate])
+            MethodSection(metric: .heartRate, sources: sources)
         }
         .task(id: "\(day)-\(history.revision)") {
-            let found = (try? await services?.database.gaps(in: history.timeline.interval(for: day))) ?? []
+            let interval = history.timeline.interval(for: day)
+            let minutes = (try? await services?.database.heartRateMinutes(in: interval, priority: history.priority)) ?? []
+            sources = Set(minutes.map(\.sourceID)).sorted { $0.rawValue < $1.rawValue }
+            let found = (try? await services?.database.gaps(in: interval)) ?? []
             gaps = found.filter { $0.end.timeIntervalSince($0.start) >= 60 }.sorted { $0.start > $1.start }
         }
     }

@@ -83,11 +83,11 @@ struct DetailSection<Content: View>: View {
 struct MethodSection: View {
     let metric: MetricID
     var provenance: Provenance?
-    var source: SourceID?
+    var sources: [SourceID] = []
     @Environment(HistoryStore.self) private var history
 
     private var sourceNames: [String] {
-        let ids = provenance?.sourceIDs ?? source.map { [$0] } ?? []
+        let ids = provenance?.sourceIDs ?? sources
         return Array(Set(ids.filter { $0 != .derived }.map(history.sourceName))).sorted()
     }
 

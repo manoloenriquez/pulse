@@ -136,7 +136,7 @@ private struct DemoBanner: View {
         HStack {
             Text("Demo. These numbers are simulated.").font(.footnote.weight(.medium)).foregroundStyle(Palette.textPrimary)
             Spacer()
-            Button("Leave") { isLeaving = true }.font(.footnote.weight(.semibold)).frame(minWidth: 44, minHeight: 36, alignment: .trailing)
+            Button("Leave") { isLeaving = true }.font(.footnote.weight(.semibold)).frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                 .contentShape(.rect).accessibilityLabel("Leave demo")
         }
         .padding(.horizontal, Space.l)

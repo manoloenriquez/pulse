@@ -48,7 +48,7 @@ struct MetricDetailView: View {
             MetricChartSection(metric: metric, day: day, baseline: baseline)
             NextStepsSection(metrics: [metric], day: day)
             if let note = comparabilityNote { Text(note).font(.footnote).foregroundStyle(Palette.textSecondary) }
-            MethodSection(metric: metric, source: summary?.valueSources[metric])
+            MethodSection(metric: metric, sources: summary?.valueSources[metric].map { [$0] } ?? [])
         }
     }
 

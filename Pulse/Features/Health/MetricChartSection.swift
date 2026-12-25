@@ -56,7 +56,8 @@ struct MetricChartSection: View {
             let points = series?.points ?? []
             InteractiveTimeSeriesChart(
                 points: points, color: metric.color, style: usesBars ? .bars : .line, baseline: baselineBand,
-                domain: domain, zeroBased: isScore && series?.resolution == .intraday, unit: chartUnit,
+                domain: domain, zeroBased: isScore && series?.resolution == .intraday,
+                bounds: metric == .energy && series?.resolution == .intraday ? 0...100 : nil, unit: chartUnit,
                 format: { formatter.format($0, for: metric).joined }, dateFormat: dateFormat,
                 caption: caption, summaryValue: summary)
             .opacity(series == nil ? 0.4 : 1)
@@ -120,9 +121,8 @@ struct MetricChartSection: View {
 
     private var summary: String {
         guard let series else { return " " }
-        if series.resolution == .intraday, metric == .strain || metric == .energy {
-            return series.points.last.map { formatter.format($0.value, for: metric).joined } ?? "–"
-        }
+        // The headline above already shows today's score.
+        if series.resolution == .intraday, isScore { return "" }
         return series.average.map { formatter.format($0, for: metric).joined } ?? "–"
     }
 
@@ -134,6 +134,7 @@ struct MetricChartSection: View {
             case .strain: "Built up over the day"
             case .energy: "Through the day"
             case _ where metric.isTotal: "Total"
+            case .stress: "Through the day"
             default: "Average"
             }
         case .daily: return "Daily average, \(series.daysWithData) of \(days.count) days"
@@ -180,7 +181,7 @@ private struct CustomRangeSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PulseForm {
                 DatePicker("From", selection: $start, in: limit.lowerBound.start(in: .current)...end, displayedComponents: .date)
                 DatePicker("To", selection: $end, in: start...limit.upperBound.start(in: .current), displayedComponents: .date)
             }

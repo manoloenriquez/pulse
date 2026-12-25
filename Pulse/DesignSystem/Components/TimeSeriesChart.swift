@@ -35,12 +35,15 @@ struct InteractiveTimeSeriesChart: View {
     var baseline: ClosedRange<Double>?
     var domain: ClosedRange<Date>?
     var zeroBased = false
+    /// Fixed scale for values that have one, such as a level from 0 to 100.
+    var bounds: ClosedRange<Double>?
     var unit: Calendar.Component = .day
     var height: CGFloat = 220
     let format: (Double) -> String
     var dateFormat: Date.FormatStyle = .dateTime.weekday(.abbreviated).day().month(.abbreviated)
     /// Shown in the header when nothing is selected.
     var caption: String = ""
+    /// Leave empty when the same number already stands above the chart.
     var summaryValue: String = ""
 
     @State private var selection: Date?
@@ -51,6 +54,7 @@ struct InteractiveTimeSeriesChart: View {
     }
 
     private var valueDomain: ClosedRange<Double> {
+        if let bounds { return bounds }
         let lows = points.map { $0.low ?? $0.value } + (baseline.map { [$0.lowerBound] } ?? [])
         let highs = points.map { $0.high ?? $0.value } + (baseline.map { [$0.upperBound] } ?? [])
         guard let low = lows.min(), let high = highs.max() else { return 0...1 }
@@ -61,10 +65,15 @@ struct InteractiveTimeSeriesChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(selected.map { format($0.value) } ?? summaryValue)
-                    .font(.metric(.title2)).foregroundStyle(Palette.textPrimary)
-                Text(selected.map { $0.date.formatted(dateFormat) } ?? caption)
-                    .font(.footnote).foregroundStyle(Palette.textSecondary)
+                if summaryValue.isEmpty {
+                    Text(selected.map { "\(format($0.value)) at \($0.date.formatted(dateFormat))" } ?? caption)
+                        .font(.subheadline.weight(.medium)).foregroundStyle(selected == nil ? Palette.textSecondary : Palette.textPrimary)
+                } else {
+                    Text(selected.map { format($0.value) } ?? summaryValue)
+                        .font(.metric(.title2)).foregroundStyle(Palette.textPrimary)
+                    Text(selected.map { $0.date.formatted(dateFormat) } ?? caption)
+                        .font(.footnote).foregroundStyle(Palette.textSecondary)
+                }
             }
             .accessibilityElement(children: .combine)
             chart.frame(height: height)

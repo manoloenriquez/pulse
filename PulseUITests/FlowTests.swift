@@ -1,0 +1,115 @@
+import XCTest
+
+/// What people do every day, from tap to stored result.
+@MainActor final class FlowTests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private func tab(_ app: XCUIApplication, _ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
+
+    /// Skips the introduction and lands on an empty Today screen.
+    private func firstLaunch() -> XCUIApplication {
+        let app = XCUIApplication.pulse(reset: true)
+        XCTAssertTrue(app.buttons["onboarding.start"].waitForExistence(timeout: 60))
+        app.buttons["onboarding.start"].tap()
+        while app.buttons["onboarding.continue"].waitForExistence(timeout: 3) { app.buttons["onboarding.skip"].tap() }
+        app.buttons["onboarding.finish"].tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        return app
+    }
+
+    func testTabsKeepTheirPlaceAndDaysCanBeBrowsed() {
+        let app = XCUIApplication.pulse(demo: true)
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90))
+        tab(app, "Health")
+        let row = app.buttons["health.restingHeartRate"].firstMatch
+        app.reveal(row)
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Resting heart rate"].waitForExistence(timeout: 5))
+
+        app.buttons["Previous day"].firstMatch.tap()
+        XCTAssertEqual(app.buttons["date-title"].firstMatch.label, "Yesterday")
+        XCTAssertTrue(app.buttons["Next day"].firstMatch.isEnabled)
+
+        tab(app, "Today")
+        XCTAssertTrue(app.buttons["today.recovery"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Next day"].firstMatch.isEnabled, "The future must not be reachable")
+
+        tab(app, "Health")
+        XCTAssertTrue(app.navigationBars["Resting heart rate"].waitForExistence(timeout: 5), "The tab lost its place")
+        XCTAssertEqual(app.buttons["date-title"].firstMatch.label, "Yesterday")
+    }
+
+    func testLinksOpenTheRightScreen() {
+        let app = XCUIApplication.pulse(demo: true, open: "pulse://metric/hrvRMSSD")
+        XCTAssertTrue(app.navigationBars["HRV (RMSSD)"].waitForExistence(timeout: 90))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Health"].waitForExistence(timeout: 5), "A link must leave a way back")
+    }
+
+    func testAnEmptyAppNeverShowsNumbers() {
+        let app = firstLaunch()
+        XCTAssertFalse(app.descendants(matching: .any)["demo.banner"].exists)
+        tab(app, "Health")
+        XCTAssertTrue(app.navigationBars["Health"].waitForExistence(timeout: 5))
+        capture(app, "empty-health")
+        let bpm = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "\\d+ ?bpm"))
+        XCTAssertEqual(bpm.count, 0)
+    }
+
+    func testSleepIsKeptAcrossRelaunchAndDeletedWithEverythingElse() {
+        var app = firstLaunch()
+        app.terminate()
+
+        app = XCUIApplication.pulse(open: "pulse://metric/sleep")
+        XCTAssertTrue(app.buttons["Add sleep"].waitForExistence(timeout: 30))
+        app.buttons["Add sleep"].tap()
+        XCTAssertTrue(app.buttons["sleep.save"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["sleep.save"].isEnabled)
+        app.buttons["sleep.save"].tap()
+        XCTAssertTrue(app.buttons["sleep.edit"].waitForExistence(timeout: 15))
+        app.terminate()
+
+        app = XCUIApplication.pulse(open: "pulse://metric/sleep")
+        XCTAssertTrue(app.buttons["sleep.edit"].waitForExistence(timeout: 30), "The night was lost")
+        capture(app, "sleep-after-relaunch")
+        app.terminate()
+
+        app = XCUIApplication.pulse()
+        XCTAssertTrue(app.buttons["toolbar.settings"].waitForExistence(timeout: 30))
+        app.buttons["toolbar.settings"].tap()
+        let delete = app.buttons["settings.deleteAll"]
+        app.reveal(delete)
+        delete.tap()
+        app.alerts.buttons["Delete everything"].tap()
+        // Everything includes the introduction, so the app starts over.
+        XCTAssertTrue(app.buttons["onboarding.start"].waitForExistence(timeout: 20))
+        app.terminate()
+
+        app = XCUIApplication.pulse(open: "pulse://metric/sleep")
+        XCTAssertFalse(app.buttons["sleep.edit"].waitForExistence(timeout: 6))
+    }
+
+    func testDemoCanBeLeftFromTheBanner() {
+        let app = XCUIApplication.pulse(demo: true)
+        let leave = app.buttons["Leave demo"].firstMatch
+        XCTAssertTrue(leave.waitForExistence(timeout: 90))
+        leave.tap()
+        XCTAssertTrue(app.buttons["Use my own data"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Use my own data"].firstMatch.tap()
+        XCTAssertTrue(leave.waitForNonExistence(timeout: 20))
+    }
+
+    func testAccessibilityAudit() throws {
+        for link in ["pulse://tab/today", "pulse://tab/health", "pulse://metric/recovery", "pulse://metric/sleep"] {
+            let app = XCUIApplication.pulse(demo: true, open: link)
+            XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90))
+            Thread.sleep(forTimeInterval: 1.5)
+            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait, .elementDetection]) { issue in
+                // The system tab bar and status bar are not ours to change.
+                guard let element = issue.element else { return true }
+                print("AUDIT", link, issue.compactDescription, element.debugDescription.prefix(160))
+                return element.elementType == .tabBar
+            }
+        }
+    }
+}
