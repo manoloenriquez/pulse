@@ -7,3 +7,6 @@ xcuserdata/
 Config/Local.xcconfig
 Package.resolved.bak
 *.profraw
+
+# Compiler index that xcodebuild sometimes leaves here
+Pulse.xcodeproj/-Xcc/
