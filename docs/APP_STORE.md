@@ -17,8 +17,9 @@ What stands between a TestFlight build and a release. App Store Connect app `685
 
 ## 2. Changes in the app
 
-- [ ] Link to the privacy policy inside the app (guideline 5.1.1). Settings explains privacy, but has no link.
-- [ ] Link to support inside the app.
+- [x] Links to the privacy policy (guideline 5.1.1) and to support in Settings, About. They point at `docs/PRIVACY.md` and
+      `docs/SUPPORT.md` on GitHub and **work for others only once the repository is public** and has these files on `main`. The
+      addresses are in `ProjectLink`; change them there if the pages move.
 - [ ] Store version `1.0` and app version `1.0.0` must read the same. Rename the store version.
 - [x] Says what it is not: no diagnosis, no medical advice, consumer sensors (guideline 1.4.1).
 - [ ] Link the studies behind the scores inside the app. The formulas are explained there, but the sources are only in the project
@@ -51,6 +52,8 @@ Skiing needs a real day on a slope. Until then the release notes should not prai
 | --- | --- |
 | Category | Health & Fitness. Second category: Sports |
 | Price | Free, no purchases |
+| Privacy policy URL | `https://github.com/manoloenriquez/pulse/blob/main/docs/PRIVACY.md` |
+| Support URL | `https://github.com/manoloenriquez/pulse/blob/main/docs/SUPPORT.md` |
 | Copyright | `2026` and the owner's name |
 | Content rights | No third-party content |
 | Privacy label | **Data Not Collected.** Data that stays on the device does not count as collected |

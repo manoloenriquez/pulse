@@ -60,6 +60,8 @@ struct SettingsView: View {
                     NavigationLink("How the numbers are made") { AlgorithmsView() }
                     NavigationLink("Privacy") { PrivacyView() }
                     NavigationLink("Acknowledgements") { AcknowledgementsView() }
+                    ProjectLinkRow(title: "Privacy policy", link: .privacyPolicy).accessibilityIdentifier("settings.policy")
+                    ProjectLinkRow(title: "Help and support", link: .support).accessibilityIdentifier("settings.support")
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
                 }
                 if !preferences.isDemo {

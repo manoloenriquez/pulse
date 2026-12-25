@@ -1,4 +1,6 @@
-# Privacy
+# Privacy policy
+
+In effect since 25 December 2026. It covers the Pulse app for iPhone and Apple Watch.
 
 Pulse has no account, no server, no analytics and no advertising. The app contains no networking code of its
 own. This page says what is stored, where, and who can see it.
@@ -22,6 +24,7 @@ not the file; the file is protected by iOS.
 - **Nothing by itself.**
 - Exports and backups that you share. They are not encrypted.
 - Your own iPhone backups (iCloud or computer) include Pulse, as for any app.
+- Links to this page and to the help page open in your browser, which then contacts GitHub.
 - Opening a map of a route makes Apple Maps load map images for that area.
 - Workouts you record, with their energy and distance, to Apple Health, only if you turn that on.
 - Workouts you record with Pulse on an Apple Watch are saved to Apple Health, as by every workout app on the watch. During the
@@ -65,6 +68,11 @@ database pages. The demo is removed too. If the app is closed in the middle, the
 
 Shortening a recorded workout removes the positions outside its new times. That is how you cut your front door out
 of a route. Forgetting a sensor can also delete everything it recorded.
+
+## Questions and changes
+
+Ask in an [issue](https://github.com/manoloenriquez/pulse/issues). Issues are public, so leave out health data. Changes to this page are
+listed in its [history](https://github.com/manoloenriquez/pulse/commits/main/docs/PRIVACY.md).
 
 ## For developers
 

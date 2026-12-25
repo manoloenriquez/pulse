@@ -247,6 +247,12 @@ import XCTest
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["settings.profile"].waitForExistence(timeout: 5))
         capture(app, "settings")
+        for link in ["settings.policy", "settings.support"] {
+            let row = app.descendants(matching: .any)[link].firstMatch
+            app.reveal(row)
+            XCTAssertTrue(row.exists, link)
+        }
+        capture(app, "settings-about")
         app.buttons["Done"].firstMatch.tap()
         app.terminate()
 

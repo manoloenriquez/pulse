@@ -1,6 +1,32 @@
 import PulseCore
 import SwiftUI
 
+/// Pages on the web. The App Store listing names the same two. They open in the browser; Pulse itself loads nothing.
+enum ProjectLink: String {
+    case privacyPolicy = "PRIVACY.md"
+    case support = "SUPPORT.md"
+
+    var url: URL { URL(string: "https://github.com/manoloenriquez/pulse/blob/main/docs/")!.appending(path: rawValue) }
+}
+
+/// A row that leaves the app, and says so.
+struct ProjectLinkRow: View {
+    let title: String
+    let link: ProjectLink
+
+    var body: some View {
+        Link(destination: link.url) {
+            HStack {
+                Text(title).foregroundStyle(Palette.textPrimary)
+                Spacer()
+                Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.textSecondary).accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+        }
+        .accessibilityHint("Opens in your browser")
+    }
+}
+
 struct AlgorithmsView: View {
     private static let groups: [(String, [MetricID])] = [
         ("Scores", [.recovery, .strain, .sleep, .energy, .stress]),
@@ -61,6 +87,7 @@ struct PrivacyView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
+                ProjectLinkRow(title: "Read the full privacy policy", link: .privacyPolicy).frame(minHeight: 44)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(Space.l)
         }
