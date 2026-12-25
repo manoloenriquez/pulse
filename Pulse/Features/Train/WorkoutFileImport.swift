@@ -55,7 +55,7 @@ final class WorkoutFileImport {
     }
 
     /// Far more than a day of recording every second.
-    private nonisolated static let maximumSize = 100 << 20
+    private nonisolated static let maximumSize = 64 << 20
 
     /// iOS leaves a copy in the app's inbox when another app opens a file here. Files the user picked are not touched.
     private static func discard(_ url: URL) {

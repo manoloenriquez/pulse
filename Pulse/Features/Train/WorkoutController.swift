@@ -10,6 +10,16 @@ import PulseStore
 ///
 /// Owns the running session, feeds it with positions and readings, and saves it after every change so that
 /// nothing is lost if iOS closes the app.
+/// Another device that takes part in the workout. Told only about what the user did here.
+protocol WorkoutCompanion: AnyObject {
+    func workoutStarted(_ activity: ActivityType)
+    func workoutPaused()
+    func workoutResumed()
+    func workoutEnded(isDiscarded: Bool)
+    /// The companion puts this workout into Apple Health, so the iPhone must not.
+    func savesToHealth(_ id: UUID) -> Bool
+}
+
 @Observable
 final class WorkoutController {
     /// A finished workout that has not been stored yet.
@@ -60,6 +70,7 @@ final class WorkoutController {
         case notCurrent
     }
 
+    @ObservationIgnored weak var companion: (any WorkoutCompanion)?
     @ObservationIgnored private let database: PulseDatabase
     @ObservationIgnored private let live: LiveMonitor
     @ObservationIgnored private let history: HistoryStore
@@ -199,6 +210,7 @@ final class WorkoutController {
             activityController.start(title: lockScreenTitle(new), symbolName: new.activity.symbolName, state: state, at: now)
         }
         await persist()
+        companion?.workoutStarted(new.activity)
         // Not awaited: the answer comes from another process and only decides whether a hint is shown.
         if new.activity == .strength { Task { await restNotifier.refresh() } }
     }
@@ -220,13 +232,26 @@ final class WorkoutController {
     // MARK: - While it runs
 
     func pause() {
-        session?.pause(at: now)
+        pause(at: now)
+        companion?.workoutPaused()
+    }
+
+    func resume() {
+        resume(at: now)
+        companion?.workoutResumed()
+    }
+
+    /// Also called when the user paused on the companion. Does nothing when it is paused already.
+    func pause(at date: Date) {
+        guard session?.isRunning == true else { return }
+        session?.pause(at: date)
         changed(isUrgent: true)
         updatePositions()
     }
 
-    func resume() {
-        session?.resume(at: now)
+    func resume(at date: Date) {
+        guard session?.isPaused == true else { return }
+        session?.resume(at: date)
         changed(isUrgent: true)
         updatePositions()
     }
@@ -422,6 +447,14 @@ final class WorkoutController {
         return Self.draft(finished)
     }
 
+    /// Ended on the companion. Stored right away, since nobody may be looking at the iPhone; everything can still be edited later.
+    func finish(_ id: UUID, at date: Date) async {
+        guard var finished = session, finished.id == id, !isEnding else { return }
+        finished.finish(at: date)
+        guard let draft = Self.draft(finished) else { return }
+        do { try await save(draft) } catch { Self.log.error("Could not save the workout: \(error.localizedDescription, privacy: .public)") }
+    }
+
     private static func draft(_ session: WorkoutSession) -> Draft? {
         session.workout(sourceID: .derived).map {
             Draft(workout: $0, sets: session.exerciseSets, route: session.track.points, strength: session.strength, templateID: session.templateID)
@@ -444,10 +477,12 @@ final class WorkoutController {
         // Saved before the review had counted them. Never asks: that belongs to a moment when someone reads the question.
         if workout.activity.profile.countsSteps, workout[.steps] == nil, StepCounter.isAllowed, !preferences.isDemo,
            let steps = await StepCounter.count(in: workout.activeIntervals) { workout.add(steps) }
+        if companion?.savesToHealth(workout.id) == true { workout.exportedHealthKitID = WatchLink.pendingExport }
         // The workout appears and the running session disappears in one step. A failure leaves everything as it was.
         try await end { [database, workout] in
             try await database.save(workout: workout, sets: draft.sets, route: draft.route, endsActiveSession: true)
         }
+        companion?.workoutEnded(isDiscarded: false)
         await health.export(workout)
     }
 
@@ -456,6 +491,7 @@ final class WorkoutController {
         isEnding = true
         defer { isEnding = false }
         try await clear()
+        companion?.workoutEnded(isDiscarded: true)
     }
 
     /// Saves the workout and stops listening, before this object graph is replaced. `restore()` picks it up again.

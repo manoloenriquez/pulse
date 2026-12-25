@@ -387,3 +387,89 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
         #expect(state.rest(at: now.addingTimeInterval(61)) == nil)
     }
 }
+
+@MainActor @Suite(.serialized) struct SportTests {
+    @Test func `every activity goes to Apple Health and back`() {
+        for activity in ActivityType.allCases where activity != .custom && activity != .padel {
+            #expect(activity.healthActivity != .other, "\(activity)")
+        }
+        #expect(ActivityType.downhillSkiing.healthDistance == .distanceDownhillSnowSports)
+    }
+
+    @Test func `every activity but the custom one is offered once, and can be found`() {
+        let offered = ActivityType.groups.flatMap(\.activities)
+        #expect(Set(offered).count == offered.count)
+        #expect(Set(offered).union([.custom]) == Set(ActivityType.allCases))
+        #expect(ActivityType.allCases.filter { $0.matches("ski") }.contains(.downhillSkiing))
+        #expect(ActivityType.allCases.filter { $0.matches("SNOW") }.contains(.snowboarding))
+    }
+
+    @Test func `a ski session counts runs, not the way up`() async throws {
+        let harness = try Harness()
+        let start = harness.clock.now
+        var session = TrainStage.ski(from: start, to: start.addingTimeInterval(5_400))
+        session.finish(at: start.addingTimeInterval(5_400))
+        let workout = try #require(session.workout(sourceID: .derived))
+        let runs = try #require(workout[.runs])
+        #expect((6...8).contains(runs))
+        #expect(workout.elevationGainMeters == nil)
+        // Every run falls 340 m.
+        #expect(try #require(workout[.elevationLoss]) <= runs * 345)
+        #expect(try #require(workout[.liftTime]) > 2_000)
+        #expect(try #require(workout.distanceMeters) < session.track.distance)
+    }
+
+    @Test func `pauses split the time in which steps count`() {
+        let start = Date(timeIntervalSince1970: 1_766_650_000)
+        func pause(_ from: Double, _ to: Double) -> DateInterval { DateInterval(start: start + from, end: start + to) }
+        var workout = Workout(activity: .outdoorRun, start: start, end: start + 1_000, timeZoneIdentifier: "UTC", origin: .tracked, sourceID: .derived)
+        workout.pauses = [pause(600, 700), pause(100, 200)]
+        #expect(workout.activeIntervals == [pause(0, 100), pause(200, 600), pause(700, 1_000)])
+        workout.add(.init(steps: 2_000))
+        #expect(workout[.averageCadence] == 150)
+    }
+
+    @Test func `a result says what happened to the files`() {
+        let id = UUID()
+        var tally = WorkoutFileImport.Tally()
+        tally.add(.added(id))
+        #expect(tally.notice.title == "Workout added" && tally.notice.workoutID == id)
+        tally.add(.unchanged(UUID()))
+        tally.unreadable = [.damaged]
+        #expect(tally.notice.workoutID == nil)
+        #expect(tally.notice.text == "1 added.\n1 already in Pulse.\n1 file could not be read.")
+        var failed = WorkoutFileImport.Tally()
+        failed.unreadable = [.noWorkout]
+        #expect(failed.notice.text == WorkoutFileError.noWorkout.text)
+    }
+
+    @Test func `a file from another app is read, stored and removed from the inbox`() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "files-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let services = try AppServices(isDemo: false, directory: directory, preferences: Preferences(defaults: try #require(UserDefaults(suiteName: "files-\(UUID().uuidString)"))))
+        let inbox = URL.documentsDirectory.appending(path: "Inbox")
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let url = inbox.appending(path: "\(UUID().uuidString).gpx")
+        let points = (0..<120).map { """
+            <trkpt lat="\(48 + Double($0) * 0.0002)" lon="11"><ele>500</ele><time>\((Date(timeIntervalSince1970: 1_766_000_000) + Double($0) * 5).formatted(.iso8601))</time></trkpt>
+            """ }.joined()
+        try Data("<gpx creator=\"Garmin Connect\"><trk><type>running</type><trkseg>\(points)</trkseg></trk></gpx>".utf8).write(to: url)
+        let files = WorkoutFileImport()
+        await files.run([url], services: services)
+        let notice = try #require(files.notice)
+        #expect(notice.title == "Workout added")
+        #expect(!FileManager.default.fileExists(atPath: url.path()))
+        let stored = try #require(try await services.database.workouts(in: DateInterval(start: .distantPast, end: .distantFuture)).first)
+        #expect(stored.id == notice.workoutID && stored.activity == .outdoorRun)
+        // The file has no distance of its own; its route does.
+        #expect(try #require(stored.distanceMeters) > 2_000)
+        await services.stop()
+    }
+
+    @Test func `a file waits for Train`() {
+        let router = Router()
+        router.sheet = .settings
+        router.open(file: URL(filePath: "/tmp/run.fit"))
+        #expect(router.tab == .train && router.sheet == nil && router.files.count == 1)
+    }
+}

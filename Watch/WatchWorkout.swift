@@ -1,0 +1,288 @@
+import CoreLocation
+import Foundation
+import HealthKit
+import Observation
+import OSLog
+import PulseCore
+
+/// Runs one workout on the watch: Apple Health measures, this shows it, mirrors it to the iPhone and saves it at the end.
+@Observable
+final class WatchWorkout {
+    struct Summary: Equatable {
+        var activity: ActivityType
+        var duration: TimeInterval
+        var averageHeartRate: Double?
+        var distance: Double?
+        var energy: Double?
+        var isSaved: Bool
+        /// The iPhone keeps the record in Pulse itself.
+        var isOnPhone: Bool
+    }
+
+    enum Phase: Equatable {
+        case idle, preparing, active, saving
+        case finished(Summary)
+        case failed(String)
+    }
+
+    private(set) var phase = Phase.idle
+    private(set) var activity = ActivityType.custom
+    private(set) var isPaused = false
+    private(set) var heartRate: WatchMessage.Reading?
+    private(set) var distance: Double?
+    private(set) var energy: Double?
+    /// The iPhone records this workout too.
+    private(set) var isJoined = false
+
+    private static let log = Logger(subsystem: "Pulse", category: "watch.workout")
+    @ObservationIgnored private let store = HKHealthStore()
+    @ObservationIgnored private let relay = Relay()
+    @ObservationIgnored private var session: HKWorkoutSession?
+    @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
+    @ObservationIgnored private var route: RouteRecorder?
+    @ObservationIgnored private var consumer: Task<Void, Never>?
+    @ObservationIgnored private var lastMirrorAttempt = Date.distantPast
+    @ObservationIgnored private var isMirroring = false
+    @ObservationIgnored private var isDiscarding = false
+
+    /// Time without pauses, for a clock that updates itself.
+    func elapsed(at date: Date) -> TimeInterval { builder?.elapsedTime(at: date) ?? 0 }
+
+    // MARK: - Beginning
+
+    func start(_ activity: ActivityType, isRequestedByPhone: Bool = false) async {
+        guard session == nil, phase != .preparing else { return }
+        phase = .preparing
+        self.activity = activity
+        do {
+            try await requestAccess()
+            guard store.authorizationStatus(for: .workoutType()) == .sharingAuthorized else {
+                phase = .failed("Pulse needs to save workouts to Apple Health to run one. Allow it on your iPhone, in the Health app under Apps.")
+                return
+            }
+            let session = try HKWorkoutSession(healthStore: store, configuration: HKWorkoutConfiguration(activity))
+            let builder = session.associatedWorkoutBuilder()
+            builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: session.workoutConfiguration)
+            follow(session, builder)
+            let start = Date.now
+            session.startActivity(with: start)
+            try await builder.beginCollection(at: start)
+            if activity.supportsRoute { beginRoute() }
+            phase = .active
+            await mirror()
+        } catch {
+            Self.log.error("Could not start: \(error.localizedDescription, privacy: .public)")
+            session?.end()
+            reset()
+            phase = .failed("The workout could not start. Try again.")
+        }
+    }
+
+    func recover() async {
+        guard session == nil, let session = try? await store.recoverActiveWorkoutSession() else { return }
+        let builder = session.associatedWorkoutBuilder()
+        builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: session.workoutConfiguration)
+        activity = session.workoutConfiguration.activity
+        follow(session, builder)
+        isPaused = session.state == .paused
+        if activity.supportsRoute { beginRoute() }
+        phase = .active
+        refresh()
+        await mirror()
+    }
+
+    private func requestAccess() async throws {
+        let distances = Set(ActivityType.allCases.compactMap(\.healthDistance)).map { HKQuantityType($0) }
+        let measured = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)] + distances
+        try await store.requestAuthorization(toShare: Set([.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.activeEnergyBurned)] + distances),
+                                             read: Set(measured))
+    }
+
+    private func follow(_ session: HKWorkoutSession, _ builder: HKLiveWorkoutBuilder) {
+        self.session = session
+        self.builder = builder
+        session.delegate = relay
+        builder.delegate = relay
+        guard consumer == nil else { return }
+        let events = relay.events
+        consumer = Task { [weak self] in
+            for await event in events { await self?.handle(event) }
+        }
+    }
+
+    private func beginRoute() {
+        guard let builder, let series = builder.seriesBuilder(for: .workoutRoute()) as? HKWorkoutRouteBuilder else { return }
+        route = RouteRecorder(series)
+        route?.start()
+    }
+
+    // MARK: - While it runs
+
+    func togglePause() { if isPaused { session?.resume() } else { session?.pause() } }
+    func end() {
+        guard phase == .active else { return }
+        phase = .saving
+        session?.stopActivity(with: .now)
+    }
+    func discard() {
+        isDiscarding = true
+        end()
+    }
+    func close() { if session == nil { phase = .idle } }
+
+    private func handle(_ event: Event) async {
+        switch event {
+        case .collected: refresh()
+        case .state(let state, let date):
+            isPaused = state == .paused
+            if state == .stopped { await finish(at: date) }
+        case .failed:
+            guard phase == .active || phase == .saving else { return }
+            await finish(at: .now)
+        case .messages(let messages):
+            for message in messages {
+                switch message {
+                case .joined(let exact):
+                    activity = exact
+                    isJoined = true
+                case .discard: discard()
+                default: break
+                }
+            }
+        case .disconnected: isMirroring = false
+        }
+    }
+
+    private func refresh() {
+        guard let builder else { return }
+        if let statistics = builder.statistics(for: HKQuantityType(.heartRate)), let quantity = statistics.mostRecentQuantity(),
+           let date = statistics.mostRecentQuantityDateInterval()?.end, date != heartRate?.date {
+            let reading = WatchMessage.Reading(date: date, bpm: quantity.doubleValue(for: .count().unitDivided(by: .minute())))
+            heartRate = reading
+            send(.readings([reading]))
+        }
+        distance = activity.healthDistance.flatMap { builder.statistics(for: HKQuantityType($0))?.sumQuantity()?.doubleValue(for: .meter()) }
+        energy = builder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
+        if !isMirroring, Date.now.timeIntervalSince(lastMirrorAttempt) > 30 { Task { await mirror() } }
+    }
+
+    // MARK: - The iPhone
+
+    /// Tried again now and then, because the iPhone may come into reach later.
+    private func mirror() async {
+        guard let session, !isMirroring else { return }
+        lastMirrorAttempt = .now
+        do {
+            try await session.startMirroringToCompanionDevice()
+            isMirroring = true
+            send(.recording(activity, start: session.startDate ?? .now))
+        } catch { Self.log.info("Not mirrored: \(error.localizedDescription, privacy: .public)") }
+    }
+
+    private func send(_ message: WatchMessage) {
+        guard isMirroring, let session, let data = message.data else { return }
+        Task { try? await session.sendToRemoteWorkoutSession(data: data) }
+    }
+
+    // MARK: - Ending
+
+    private func finish(at end: Date) async {
+        guard let session, let builder else { return }
+        phase = .saving
+        await route?.stop()
+        var saved: HKWorkout?
+        if isDiscarding {
+            builder.discardWorkout()
+        } else {
+            do {
+                var metadata: [String: Any] = [HKMetadataKeyTimeZone: TimeZone.current.identifier, PulseMetadata.activity: activity.rawValue]
+                if activity == .padel { metadata[HKMetadataKeyWorkoutBrandName] = activity.title }
+                try await builder.addMetadata(metadata)
+                try await builder.endCollection(at: end)
+                saved = try await builder.finishWorkout()
+            } catch { Self.log.error("Could not save: \(error.localizedDescription, privacy: .public)") }
+            // Before the session ends, which also closes the link to the iPhone.
+            if isMirroring, let data = (saved.map { .saved($0.uuid) } ?? WatchMessage.notSaved).data {
+                try? await session.sendToRemoteWorkoutSession(data: data)
+            }
+        }
+        let perMinute = HKUnit.count().unitDivided(by: .minute())
+        let summary = Summary(activity: activity, duration: saved?.duration ?? builder.elapsedTime(at: end),
+                              averageHeartRate: saved?.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: perMinute),
+                              distance: distance, energy: energy, isSaved: saved != nil, isOnPhone: isJoined)
+        let wasDiscarded = isDiscarding
+        session.end()
+        reset()
+        phase = wasDiscarded ? .idle : .finished(summary)
+    }
+
+    private func reset() {
+        session = nil
+        builder = nil
+        route = nil
+        isPaused = false
+        heartRate = nil
+        distance = nil
+        energy = nil
+        isJoined = false
+        isMirroring = false
+        isDiscarding = false
+        lastMirrorAttempt = .distantPast
+    }
+}
+
+private extension WatchWorkout {
+    enum Event: Sendable {
+        case collected
+        case state(HKWorkoutSessionState, Date)
+        case messages([WatchMessage])
+        case failed, disconnected
+    }
+
+    /// Lines up what Apple Health reports, in order.
+    nonisolated final class Relay: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate, Sendable {
+        let events: AsyncStream<Event>
+        private let continuation: AsyncStream<Event>.Continuation
+
+        override init() {
+            (events, continuation) = AsyncStream.makeStream(of: Event.self)
+            super.init()
+        }
+
+        func workoutSession(_ session: HKWorkoutSession, didChangeTo state: HKWorkoutSessionState, from: HKWorkoutSessionState, date: Date) { continuation.yield(.state(state, date)) }
+        func workoutSession(_ session: HKWorkoutSession, didFailWithError error: any Error) { continuation.yield(.failed) }
+        func workoutSession(_ session: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) { continuation.yield(.messages(data.compactMap { WatchMessage($0) })) }
+        func workoutSession(_ session: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: (any Error)?) { continuation.yield(.disconnected) }
+        func workoutBuilder(_ builder: HKLiveWorkoutBuilder, didCollectDataOf types: Set<HKSampleType>) { continuation.yield(.collected) }
+        func workoutBuilderDidCollectEvent(_ builder: HKLiveWorkoutBuilder) {}
+    }
+}
+
+/// Adds positions to the workout while it runs. Uses the location of the watch only during an outdoor workout.
+private final class RouteRecorder {
+    private let series: HKWorkoutRouteBuilder
+    private var updates: Task<Void, Never>?
+    private let manager = CLLocationManager()
+
+    init(_ series: HKWorkoutRouteBuilder) { self.series = series }
+
+    func start() {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        updates = Task { [series] in
+            do {
+                for try await update in CLLocationUpdate.liveUpdates(.fitness) {
+                    guard !Task.isCancelled else { return }
+                    guard let location = update.location, (0...50).contains(location.horizontalAccuracy) else { continue }
+                    try await series.insertRouteData([location])
+                }
+            } catch {
+                // Without a route the workout is still complete.
+            }
+        }
+    }
+
+    func stop() async {
+        updates?.cancel()
+        _ = await updates?.value
+    }
+}

@@ -140,7 +140,7 @@ extension ActivityType {
 
         // Downhill skiers reach 45 m/s in a race and lifts are far slower, so this only stops errors of the position.
         case .downhillSkiing: make("Skiing", "figure.skiing.downhill", .snow, family: "snow", snow, moving(.speed, maximumSpeed: 45, minimumStep: 6))
-        case .snowboarding: make("Snowboarding", "figure.snowboarding", .snow, family: "snow", snow, moving(.speed, maximumSpeed: 45, minimumStep: 6))
+        case .snowboarding: make("Snowboard", "figure.snowboarding", .snow, family: "snow", snow, moving(.speed, maximumSpeed: 45, minimumStep: 6))
         case .crossCountrySkiing:
             make("Cross-country skiing", "figure.skiing.crosscountry", .snow, [.elevationLoss, .maximumSpeed], moving(.pace, maximumSpeed: 20, minimumStep: 5))
         case .skating: make("Skating", "figure.skating", .snow, [.laps, .maximumSpeed], moving(.speed, maximumSpeed: 18, minimumStep: 6))
@@ -148,7 +148,7 @@ extension ActivityType {
         case .swimming: make("Swim", "figure.pool.swim", .water, family: "swimming", swim, moving(.per100, route: false))
         case .openWaterSwimming: make("Open water swim", "figure.open.water.swim", .water, family: "swimming", [.strokes], moving(.per100, route: false))
         case .paddling: make("Kayak or canoe", "oar.2.crossed", .water, [.strokes, .maximumSpeed], moving(.speed, minimumStep: 6))
-        case .paddleboarding: make("Paddleboarding", "water.waves", .water, [.strokes], moving(.speed, maximumSpeed: 8, minimumStep: 6))
+        case .paddleboarding: make("Paddleboard", "water.waves", .water, [.strokes], moving(.speed, maximumSpeed: 8, minimumStep: 6))
         case .surfing: make("Surfing", "figure.surfing", .water, [.waves])
 
         case .tennis: make("Tennis", "figure.tennis", .racket, [.setsWon, .setsLost])

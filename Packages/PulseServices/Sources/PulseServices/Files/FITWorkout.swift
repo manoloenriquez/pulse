@@ -113,7 +113,9 @@ private extension FITMessage {
         }
         item.details[.averagePower] = self[20]
         item.details[.poolLength] = self[44].map { $0 / 100 }
-        item.details[.laps] = self[33] ?? self[47] ?? self[26]
+        // Lengths swum, before a count that includes rests at the wall.
+        item.details[.lengths] = self[47] ?? self[33]
+        item.details[.laps] = self[26]
         item.details[.strokes] = self[10]
         if let whole = self[18], whole <= (self[19] ?? whole) {
             let cadence = whole + (self[92] ?? 0) / 128

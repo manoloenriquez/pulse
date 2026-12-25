@@ -22,6 +22,7 @@ final class AppModel {
 
     let preferences: Preferences
     let router = Router()
+    let watch = WatchLink()
     let notifications: NotificationScheduler
     private(set) var phase: Phase = .launching
     private(set) var services: AppServices?
@@ -64,6 +65,7 @@ final class AppModel {
     /// Safe to call from both the app delegate (background launches) and the first scene.
     func launch() {
         guard launchTask == nil else { return }
+        watch.activate()
         launchTask = Task { await open(isDemo: preferences.isDemo) }
     }
 
@@ -184,6 +186,7 @@ final class AppModel {
                 }
             }
             self.services = services
+            watch.attach(services)
             await services.connectDemoSensor()
             phase = preferences.hasCompletedOnboarding ? .ready : .onboarding
             watchForWidgets(services.database)

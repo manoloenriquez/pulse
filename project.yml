@@ -4,6 +4,7 @@ name: Pulse
 options:
   deploymentTarget:
     iOS: "18.0"
+    watchOS: "11.0"
   xcodeVersion: "27.0"
   createIntermediateGroups: true
   localPackagesGroup: Packages
@@ -17,6 +18,7 @@ settings:
     SWIFT_APPROACHABLE_CONCURRENCY: YES
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    WATCHOS_DEPLOYMENT_TARGET: "11.0"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     MARKETING_VERSION: "1.0.0"
@@ -35,6 +37,7 @@ targets:
       - path: Pulse
         excludes: ["Info.plist", "*.entitlements"]
       - path: Shared
+      - path: WatchShared
     dependencies:
       - package: PulseCore
       - package: PulseMetrics
@@ -42,6 +45,7 @@ targets:
       - package: PulseDevices
       - package: PulseServices
       - target: PulseWidgets
+      - target: PulseWatch
     info:
       path: Pulse/Info.plist
       properties:
@@ -116,6 +120,36 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: "$(PULSE_BUNDLE_PREFIX).pulse.widgets"
         CODE_SIGN_ENTITLEMENTS: Widgets/PulseWidgets.entitlements
         TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+  PulseWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Watch
+        excludes: ["Info.plist", "*.entitlements"]
+      - path: WatchShared
+      - path: Shared/Palette.swift
+    dependencies:
+      - package: PulseCore
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Pulse
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: "$(PULSE_BUNDLE_PREFIX).pulse"
+        WKBackgroundModes: [workout-processing]
+        ITSAppUsesNonExemptEncryption: false
+        NSHealthShareUsageDescription: Pulse shows your heart rate, distance and energy during a workout and sends the heart rate to Pulse on your iPhone.
+        NSHealthUpdateUsageDescription: Pulse saves workouts you record on this watch to Apple Health.
+        NSLocationWhenInUseUsageDescription: Pulse adds the route to outdoor workouts you record on this watch.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(PULSE_BUNDLE_PREFIX).pulse.watchkitapp"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Watch/PulseWatch.entitlements
         SKIP_INSTALL: YES
   PulseTests:
     type: bundle.unit-test

@@ -55,7 +55,7 @@
         },
         {
           "name": "archive",
-          "run": "asc xcode archive --project \"$PROJECT_PATH\" --scheme \"$SCHEME\" --configuration Release --destination generic/platform=iOS --derived-data-path .asc/DerivedData --clean --archive-path .asc/artifacts/build-${steps.next_build.BUILD_NUMBER}.xcarchive --overwrite --xcodebuild-flag=-allowProvisioningUpdates --xcodebuild-flag=CURRENT_PROJECT_VERSION=${steps.next_build.BUILD_NUMBER} --output json",
+          "run": "if [ \"$ALLOW_DIRTY\" != 1 ] && [ -n \"$(git status --porcelain)\" ]; then echo 'Uncommitted changes would ship. Commit them, or pass ALLOW_DIRTY:1.' >&2; exit 1; fi; asc xcode archive --project \"$PROJECT_PATH\" --scheme \"$SCHEME\" --configuration Release --destination generic/platform=iOS --derived-data-path .asc/DerivedData --clean --archive-path .asc/artifacts/build-${steps.next_build.BUILD_NUMBER}.xcarchive --overwrite --xcodebuild-flag=-allowProvisioningUpdates --xcodebuild-flag=CURRENT_PROJECT_VERSION=${steps.next_build.BUILD_NUMBER} --output json",
           "outputs": {
             "ARCHIVE_PATH": "$.archive_path",
             "VERSION": "$.version",
@@ -71,24 +71,27 @@
         },
         {
           "name": "upload",
-          "run": "asc publish testflight --app ${steps.app_record.APP_ID} --ipa ${steps.export.IPA_PATH} --upload-only --output json",
+          "run": "asc builds upload --app ${steps.app_record.APP_ID} --ipa ${steps.export.IPA_PATH} --if-exists skip --output json",
+          "outputs": {
+            "UPLOAD_ID": "$.uploadId"
+          }
+        },
+        {
+          "name": "wait",
+          "run": "asc builds wait --app ${steps.app_record.APP_ID} --build-number ${steps.next_build.BUILD_NUMBER} --version ${steps.archive.VERSION} --platform IOS --fail-on-invalid --timeout 45m --output json",
           "outputs": {
             "BUILD_ID": "$.buildId"
           }
         },
         {
-          "name": "wait",
-          "run": "asc builds wait --build-id ${steps.upload.BUILD_ID} --fail-on-invalid --timeout 45m --output json"
-        },
-        {
           "name": "notes",
           "if": "NOTES != ''",
-          "run": "asc builds test-notes create --build-id ${steps.upload.BUILD_ID} --locale \"$LOCALE\" --whats-new \"$NOTES\" --output json"
+          "run": "asc builds test-notes create --build-id ${steps.wait.BUILD_ID} --locale \"$LOCALE\" --whats-new \"$NOTES\" --output json"
         },
         {
           "name": "distribute",
           "if": "GROUP != ''",
-          "run": "asc builds add-groups --build-id ${steps.upload.BUILD_ID} --group ${steps.internal_group.GROUP_ID} --output json"
+          "run": "asc builds add-groups --build-id ${steps.wait.BUILD_ID} --group ${steps.internal_group.GROUP_ID} --output json"
         }
       ]
     }

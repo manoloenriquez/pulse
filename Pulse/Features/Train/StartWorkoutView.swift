@@ -16,6 +16,8 @@ struct StartWorkoutView: View {
     @Environment(WorkoutController.self) private var workouts
     @Environment(HistoryStore.self) private var history
     @Environment(LiveMonitor.self) private var live
+    @Environment(WatchLink.self) private var watch
+    @Environment(Preferences.self) private var preferences
     @Environment(Router.self) private var router
     @Environment(\.services) private var services
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -114,11 +116,18 @@ struct StartWorkoutView: View {
         usual = Array((own + ActivityType.popular.filter { !own.contains($0) }).prefix(6))
     }
 
+    private var usesWatch: Bool { watch.isAvailable && preferences.usesAppleWatch && services?.isDemo == false }
+
     private var sensor: some View {
-        Group {
+        VStack(alignment: .leading, spacing: Space.s) {
             if let rate = live.heartRate { Text("Heart rate is live at \(Int(rate.rounded())) bpm.") }
             else if live.snapshot.device != nil { Text("Your sensor is not sending readings. You can start without it.") }
+            else if usesWatch { Text("Pulse opens on your Apple Watch and sends its heart rate.") }
             else { Text("No heart rate sensor connected. You can start without one.") }
+            if watch.isAvailable, live.heartRate == nil, services?.isDemo == false {
+                @Bindable var preferences = preferences
+                Toggle("Use Apple Watch", isOn: $preferences.usesAppleWatch).foregroundStyle(Palette.textPrimary).accessibilityIdentifier("start.watch")
+            }
         }
         .font(.subheadline.monospacedDigit()).foregroundStyle(Palette.textSecondary)
     }
@@ -133,7 +142,7 @@ struct StartWorkoutView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Space.m).frame(maxWidth: .infinity, minHeight: 60)
+            .padding(.horizontal, Space.m).padding(.vertical, Space.s).frame(maxWidth: .infinity, minHeight: 60)
             .background(Palette.surface, in: .rect(cornerRadius: Radius.control, style: .continuous)).contentShape(.rect)
         }
         .buttonStyle(RowButtonStyle())

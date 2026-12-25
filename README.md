@@ -110,5 +110,6 @@ asc workflow run testflight GROUP:"Internal" NOTES:"What changed"
 - Once per Mac: `asc auth login` with an App Manager team key, and Xcode signed in to the team (it does the signing).
 - Once per app: create the app record on the App Store Connect website.
 - It stops on uncommitted changes. `ALLOW_DIRTY:1` overrides that; agents need the owner's OK to use it.
-- The build number is set for the archive automatically (latest upload + 1). The version comes from `MARKETING_VERSION`.
-- If a step fails after `upload`, use the printed `--resume RUN_ID` command. A fresh run would upload a second build.
+- The build number is set for the archive automatically (highest build in App Store Connect + 1). The version comes from `MARKETING_VERSION`.
+- If a run fails, fix the cause and add `--resume RUN_ID` (printed on failure). It won't upload the same build twice.
+  A fresh run makes a new build. After changing code, start fresh.

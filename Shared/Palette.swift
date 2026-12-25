@@ -34,10 +34,15 @@ enum Palette {
     ]
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        #if os(watchOS)
+        // The watch is always dark.
+        Color(uiColor: UIColor(hex: dark))
+        #else
         // SwiftUI resolves colours on its render thread, so this closure must not belong to the main actor.
         Color(uiColor: UIColor { @Sendable traits in
             UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
         })
+        #endif
     }
 }
 

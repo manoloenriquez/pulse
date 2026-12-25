@@ -32,6 +32,7 @@ struct TrainView: View {
                     StrainGuide(summary: history.summary(for: history.today))
                     startButton
                 }
+                WatchRecording()
                 if health.canAskForMore { MoreHealthData() }
                 if let overview { sections(overview) } else if failed {
                     ErrorState(title: "Your workouts could not be loaded", message: "They are still stored on this iPhone.") { attempt += 1 }
@@ -161,6 +162,7 @@ struct TrainView: View {
     private func openStage() async {
         guard let services, let name = TrainStage.takeSheet() else { return }
         let now = services.now()
+        if name == "ski" { await TrainStage.storeSki(in: services.database, now: now) }
         if name == "imported" { try? await services.database.save(workout: TrainStage.imported(now: now)) }
         let workouts = (try? await services.database.workouts(in: DateInterval(start: now.addingTimeInterval(-60 * 86_400), end: now))) ?? []
         switch name {

@@ -28,11 +28,14 @@ import XCTest
     func testWorkouts() {
         let appearance = environment["APPEARANCE"] ?? "dark"
         let stages: [(name: String, link: String, stage: [String], pages: Int)] = [
-            ("start", "pulse://workout/start", [], 1),
+            ("start", "pulse://workout/start", [], 3),
             ("active-run", "pulse://workout/active", ["-workout", "run"], 2),
+            ("active-ski", "pulse://workout/active", ["-workout", "ski"], 2),
             ("active-strength", "pulse://workout/active", ["-workout", "rest"], 2),
             ("review", "pulse://workout/active", ["-workout", "run", "-review"], 1),
             ("workout-run", "pulse://tab/train", ["-train", "run"], 3),
+            ("workout-ski", "pulse://tab/train", ["-train", "ski"], 3),
+            ("workout-imported", "pulse://tab/train", ["-train", "imported"], 1),
             ("workout-strength", "pulse://tab/train", ["-train", "strength"], 2),
             ("history", "pulse://tab/train", ["-train", "history"], 1),
             ("records", "pulse://tab/train", ["-train", "records"], 1),
@@ -58,7 +61,7 @@ import XCTest
         app.buttons["toolbar.settings"].tap()
         XCTAssertTrue(app.buttons["settings.profile"].waitForExistence(timeout: 5))
         capture(app, "\(appearance)-settings-1")
-        for name in ["Profile and units", "Goals and sleep", "Heart rate zones", "Sources and priority", "Export and backup", "Notifications",
+        for name in ["Profile and units", "Goals and sleep", "Heart rate zones", "Connect your wearable", "Sources and priority", "Export and backup", "Notifications",
                      "How the numbers are made", "Privacy", "Acknowledgements"] {
             let row = app.buttons[name].firstMatch
             app.reveal(row, limit: 4)

@@ -5,7 +5,7 @@ import PulseServices
 import PulseStore
 
 /// Launch arguments that open the demo in a given state, for screenshots and UI tests:
-/// `-workout run|paused|strength|rest|hiit|stale|unreadable`, `-review`, `-train history|records|run|strength|imported|exercise:<id>`.
+/// `-workout run|paused|ski|strength|rest|hiit|stale|unreadable`, `-review`, `-train history|records|run|ski|strength|imported|exercise:<id>`.
 enum TrainStage {
     private static func value(_ name: String) -> String? {
         let arguments = ProcessInfo.processInfo.arguments
@@ -46,6 +46,7 @@ enum TrainStage {
             }
             if value("-workout") == "paused" { session.pause(at: now) }
             return session
+        case "ski"?: return ski(from: now.addingTimeInterval(-3_600), to: now)
         case "strength"?, "rest"?:
             guard let template = try? await database.templates().first(where: { $0.name == "Push" }) else { return nil }
             await reference.loadLibrary()
@@ -67,12 +68,33 @@ enum TrainStage {
         }
     }
 
+    static func ski(from start: Date, to end: Date) -> WorkoutSession {
+        var session = WorkoutSession(activity: .downhillSkiing, start: start, timeZoneIdentifier: TimeZone.current.identifier)
+        for second in stride(from: 0, to: end.timeIntervalSince(start), by: 2) {
+            session.add(SimulatedLocationSource.point(at: start.addingTimeInterval(second), activity: .downhillSkiing))
+        }
+        return session
+    }
+
+    /// A morning on the slopes that is already stored.
+    static func storeSki(in database: PulseDatabase, now: Date) async {
+        let end = now.addingTimeInterval(-7_200)
+        var session = ski(from: end.addingTimeInterval(-5_400), to: end)
+        session.finish(at: end)
+        guard let workout = session.workout(sourceID: .derived) else { return }
+        try? await database.save(workout: workout, sets: [], route: session.track.points)
+    }
+
     /// The demo has no workout from another app.
     static func imported(now: Date) -> Workout {
         let start = now.addingTimeInterval(-5 * 3_600)
-        return Workout(id: UUID(uuidString: "7E1D3C52-0B3B-4C57-9B0D-2F1A5B8C9D10") ?? UUID(), activity: .cycling, start: start, end: start.addingTimeInterval(3_120),
+        var workout = Workout(id: UUID(uuidString: "7E1D3C52-0B3B-4C57-9B0D-2F1A5B8C9D10") ?? UUID(), activity: .cycling, start: start, end: start.addingTimeInterval(3_120),
                        timeZoneIdentifier: TimeZone.current.identifier, origin: .imported, sourceID: .healthKitMerged, distanceMeters: 21_400,
                        activeEnergyKilocalories: 512, elevationGainMeters: 164, averageHeartRate: 132, maximumHeartRate: 158)
+        workout[.averagePower] = 186
+        workout[.cyclingCadence] = 84
+        workout[.maximumSpeed] = 14.6
+        return workout
     }
 
     /// Where the Train tab goes first.
@@ -82,6 +104,7 @@ enum TrainStage {
         case "history"?: .workoutHistory
         case "records"?: .records
         case "run"?: first { $0.activity == .outdoorRun }
+        case "ski"?: first { $0.activity == .downhillSkiing }
         case "strength"?: first { $0.activity == .strength }
         case "imported"?: first { $0.origin == .imported }
         case let name? where name.hasPrefix("exercise:"): .exercise(String(name.dropFirst(9)))

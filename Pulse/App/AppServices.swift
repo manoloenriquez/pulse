@@ -32,7 +32,7 @@ final class AppServices {
         self.database = database
         coordinator = RollupCoordinator(database: database)
         refresher = SummaryRefresher(database: database, coordinator: coordinator)
-        provider = isDemo ? SimulatedWearableProvider(scenario: preferences.demoScenario, seed: 11) : BluetoothWearableProvider()
+        provider = isDemo ? SimulatedWearableProvider(scenario: preferences.demoScenario, seed: 11) : LinkedWearableProvider(base: BluetoothWearableProvider())
         let live = LiveMonitor(provider: provider)
         self.live = live
         recorder = RecordingService(database: database, provider: provider) { [weak live] isSaving in

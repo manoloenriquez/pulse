@@ -70,7 +70,9 @@ struct DeviceView: View {
             .accessibilityIdentifier("device.status")
             if live.heartRate != nil { LiveTrace(readings: live.recent).frame(height: 48) }
             facts(device)
-            HStack(spacing: Space.m) {
+            if device.kind == .appleWatch {
+                Text("Your watch sends heart rate while a workout runs in Pulse there.").font(.footnote).foregroundStyle(Palette.textSecondary)
+            } else { HStack(spacing: Space.m) {
                 if canConnect {
                     PrimaryActionButton("Connect") { Task { await live.provider.connect(to: device.id) } }
                 } else if !isBlocked {
@@ -79,7 +81,7 @@ struct DeviceView: View {
                 if services?.isDemo != true {
                     Button("Forget") { forgetting = device }.buttonStyle(SecondaryButtonStyle())
                 }
-            }
+            } }
         }
         .motionAware(value: snapshot.connection)
     }

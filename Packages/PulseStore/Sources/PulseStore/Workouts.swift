@@ -72,7 +72,7 @@ extension PulseDatabase {
     }
 
     /// Notes which Apple Health record holds a workout. Changes nothing else, and does nothing if the workout is gone.
-    public func markExported(_ id: UUID, as healthKitID: String) async throws {
+    public func markExported(_ id: UUID, as healthKitID: String?) async throws {
         try await write([.workouts]) { tx in
             let found: [Workout] = try tx.db.records("SELECT payload FROM workout WHERE id=?", [id.uuidString])
             guard var workout = found.first else { return }

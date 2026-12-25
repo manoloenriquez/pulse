@@ -328,3 +328,33 @@ struct MoreHealthData: View {
         .card()
     }
 }
+
+/// A workout that was started on the watch and is not recorded on the iPhone.
+struct WatchRecording: View {
+    @Environment(WatchLink.self) private var watch
+    @Environment(LiveMonitor.self) private var live
+    @Environment(HealthController.self) private var health
+
+    var body: some View {
+        if let recording = watch.recording, watch.joinedID == nil {
+            VStack(alignment: .leading, spacing: Space.s) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(recording.activity.title).font(.headline).foregroundStyle(Palette.textPrimary)
+                        Group {
+                            if recording.pausedAt != nil { Text("Paused on your Apple Watch") } else {
+                                Text("\(Text(timerInterval: recording.timerStart...Date.distantFuture, countsDown: false).monospacedDigit()) on your Apple Watch")
+                            }
+                        }
+                        .font(.subheadline).foregroundStyle(Palette.textSecondary)
+                    }
+                    Spacer(minLength: Space.s)
+                    if let rate = live.heartRate { MetricText(value: rate.rounded().formatted(), unit: "bpm", style: .title2) }
+                }
+                Text(health.status == .off ? "Connect Apple Health in Settings, so that the finished workout can reach Pulse." : "It appears here once your watch has saved it to Apple Health.")
+                    .font(.footnote).foregroundStyle(Palette.textSecondary)
+            }
+            .card().accessibilityElement(children: .combine).accessibilityIdentifier("train.watch")
+        }
+    }
+}

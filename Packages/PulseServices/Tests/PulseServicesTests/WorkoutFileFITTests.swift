@@ -159,7 +159,7 @@ struct WorkoutFileFITTests {
         try #require(items.map(\.workout.activity) == [.swimming, .downhillSkiing, .custom])
         let swim = try #require(items.first)
         #expect(swim.route.isEmpty && swim.heartRate.isEmpty && swim.source.kind == .polar)
-        #expect(swim.workout[.laps] == 20 && swim.workout[.poolLength] == 25 && swim.workout[.strokes] == 300)
+        #expect(swim.workout[.lengths] == 20 && swim.workout[.poolLength] == 25 && swim.workout[.strokes] == 300)
         #expect(items[1].workout[.elevationLoss] == 800 && items[1].workout[.runs] == nil)
         #expect(items.last?.isActivityKnown == true && items.last?.workout.title == "Rugby")
     }

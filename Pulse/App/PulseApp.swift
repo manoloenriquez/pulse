@@ -12,6 +12,7 @@ struct PulseApp: App {
                 .environment(delegate.model)
                 .environment(delegate.model.preferences)
                 .environment(delegate.model.router)
+                .environment(delegate.model.watch)
         }
     }
 }
