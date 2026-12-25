@@ -13,6 +13,8 @@ public struct ImportBatch: Sendable {
     public var segments: [SleepSegment]
     public var workouts: [Workout]
     public var deletedExternalIDs: [String]
+    /// Workouts are read again to learn more about them. One that is not stored, because it was deleted here, stays away.
+    public var updatesWorkoutsOnly = false
 
     public init(
         key: String, anchor: Data, sources: [DataSource] = [], heartRate: [HeartRateSample] = [],
@@ -67,7 +69,10 @@ extension PulseDatabase {
                     try tx.markWorkoutAndMatches("external=? AND origin='imported'", id)
                     try tx.db.execute(sql: "DELETE FROM workout WHERE external=? AND origin='imported'", arguments: [id])
                 }
-                for workout in batch.workouts { try tx.saveImported(workout) }
+                for workout in batch.workouts {
+                    if batch.updatesWorkoutsOnly, try !tx.exists(workout.id) { continue }
+                    try tx.saveImported(workout)
+                }
             }
             try tx.db.execute(
                 sql: "INSERT OR REPLACE INTO sync_checkpoint VALUES(?,?)", arguments: [batch.key, batch.anchor])

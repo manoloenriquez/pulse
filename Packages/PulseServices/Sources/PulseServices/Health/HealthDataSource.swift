@@ -34,18 +34,8 @@ public struct HealthSource: Sendable {
     }
 
     var dataSource: DataSource {
-        let kind: SourceKind
-        if product?.hasPrefix("Watch") == true {
-            kind = .appleWatch
-        } else {
-            switch bundle.lowercased() {
-            case "com.garmin.connect.mobile": kind = .garmin
-            case "com.whoop.iphone": kind = .whoop
-            default: kind = .healthKit
-            }
-        }
-        return DataSource(id: .healthKit(bundle: bundle, product: product), kind: kind, name: name,
-                          bundleIdentifier: bundle, productType: product)
+        DataSource(id: .healthKit(bundle: bundle, product: product), kind: .writing(bundle: bundle, product: product), name: name,
+                   bundleIdentifier: bundle, productType: product)
     }
 }
 

@@ -164,7 +164,7 @@ extension Database {
     }
 
     func sleepRanks(_ priority: SourcePriority, _ ids: [String]) throws -> [String: Int] {
-        try ranks(ids) { priority.rankedForSleep($0) }
+        try ranks(ids) { priority.ranked($0, for: nil) }
     }
 
     private func ranks(_ ids: [String], _ order: ([DataSource]) -> [DataSource]) throws -> [String: Int] {

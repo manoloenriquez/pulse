@@ -1,0 +1,96 @@
+{
+  "env": {
+    "PROJECT_PATH": "Pulse.xcodeproj",
+    "SCHEME": "Pulse",
+    "GROUP": "",
+    "NOTES": "",
+    "LOCALE": "en-US",
+    "ALLOW_DIRTY": ""
+  },
+  "workflows": {
+    "check": {
+      "description": "Unsigned Release archive. No Apple account, no upload.",
+      "steps": [
+        {
+          "name": "check_archive",
+          "run": "asc xcode archive --project \"$PROJECT_PATH\" --scheme \"$SCHEME\" --configuration Release --destination generic/platform=iOS --derived-data-path .asc/DerivedData --clean --archive-path .asc/artifacts/check.xcarchive --overwrite --no-code-signing --output json"
+        }
+      ]
+    },
+    "testflight": {
+      "description": "Uploads a build to TestFlight for internal testers. Never submits for review.",
+      "steps": [
+        {
+          "name": "clean_tree",
+          "run": "if [ \"$ALLOW_DIRTY\" != 1 ] && [ -n \"$(git status --porcelain)\" ]; then echo 'Uncommitted changes would ship. Commit them, or pass ALLOW_DIRTY:1.' >&2; exit 1; fi"
+        },
+        {
+          "name": "identity",
+          "run": "test -f Config/Local.xcconfig || { echo 'Config/Local.xcconfig is missing; see Local.example.xcconfig' >&2; exit 1; }; xcodebuild -showBuildSettings -json -project \"$PROJECT_PATH\" -target \"$SCHEME\" -configuration Release 2>/dev/null | jq -ce '.[0].buildSettings | {bundleId: .PRODUCT_BUNDLE_IDENTIFIER}'",
+          "outputs": {
+            "BUNDLE_ID": "$.bundleId"
+          }
+        },
+        {
+          "name": "app_record",
+          "run": "asc apps list --bundle-id ${steps.identity.BUNDLE_ID} --output json | BUNDLE=${steps.identity.BUNDLE_ID} jq -ce '[.data[] | select(.attributes.bundleId == env.BUNDLE)] | if length == 1 then {id: .[0].id} else error(\"No App Store Connect app has this bundle ID; create the app record first\") end'",
+          "outputs": {
+            "APP_ID": "$.id"
+          }
+        },
+        {
+          "name": "internal_group",
+          "if": "GROUP != ''",
+          "run": "asc testflight groups list --app ${steps.app_record.APP_ID} --internal --paginate --output json | jq -ce '[.data[] | select(.id == env.GROUP or ((.attributes.name | gsub(\"\\u00a0\"; \" \")) == env.GROUP))] | if length == 1 then {id: .[0].id} else error(\"GROUP must match exactly one internal TestFlight group\") end'",
+          "outputs": {
+            "GROUP_ID": "$.id"
+          }
+        },
+        {
+          "name": "next_build",
+          "run": "asc builds next-build-number --app ${steps.app_record.APP_ID} --platform IOS --output json",
+          "outputs": {
+            "BUILD_NUMBER": "$.nextBuildNumber"
+          }
+        },
+        {
+          "name": "archive",
+          "run": "asc xcode archive --project \"$PROJECT_PATH\" --scheme \"$SCHEME\" --configuration Release --destination generic/platform=iOS --derived-data-path .asc/DerivedData --clean --archive-path .asc/artifacts/build-${steps.next_build.BUILD_NUMBER}.xcarchive --overwrite --xcodebuild-flag=-allowProvisioningUpdates --xcodebuild-flag=CURRENT_PROJECT_VERSION=${steps.next_build.BUILD_NUMBER} --output json",
+          "outputs": {
+            "ARCHIVE_PATH": "$.archive_path",
+            "VERSION": "$.version",
+            "BUILD": "$.build_number"
+          }
+        },
+        {
+          "name": "export",
+          "run": "asc xcode export --archive-path ${steps.archive.ARCHIVE_PATH} --ipa-path .asc/artifacts/build-${steps.next_build.BUILD_NUMBER}.ipa --overwrite --timeout 15m --xcodebuild-flag=-allowProvisioningUpdates --output json",
+          "outputs": {
+            "IPA_PATH": "$.ipa_path"
+          }
+        },
+        {
+          "name": "upload",
+          "run": "asc publish testflight --app ${steps.app_record.APP_ID} --ipa ${steps.export.IPA_PATH} --upload-only --output json",
+          "outputs": {
+            "BUILD_ID": "$.buildId"
+          }
+        },
+        {
+          "name": "wait",
+          "run": "asc builds wait --build-id ${steps.upload.BUILD_ID} --fail-on-invalid --timeout 45m --output json"
+        },
+        {
+          "name": "notes",
+          "if": "NOTES != ''",
+          "run": "asc builds test-notes create --build-id ${steps.upload.BUILD_ID} --locale \"$LOCALE\" --whats-new \"$NOTES\" --output json"
+        },
+        {
+          "name": "distribute",
+          "if": "GROUP != ''",
+          "run": "asc builds add-groups --build-id ${steps.upload.BUILD_ID} --group ${steps.internal_group.GROUP_ID} --output json"
+        }
+      ]
+    }
+  }
+}

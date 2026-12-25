@@ -187,12 +187,13 @@ extension Transaction {
     /// Another app's workout read again. What the user changed here stays; times and measurements follow the source.
     func saveImported(_ workout: Workout) throws {
         var workout = workout
-        let existing: [Workout] = try db.records("SELECT payload FROM workout WHERE id=? AND origin='imported'", [workout.id.uuidString])
-        if let existing = existing.first {
-            workout.activity = existing.activity
-            workout.title = existing.title ?? workout.title
-            workout.notes = existing.notes ?? workout.notes
-            workout.perceivedExertion = existing.perceivedExertion ?? workout.perceivedExertion
+        let stored: [Workout] = try db.records("SELECT payload FROM workout WHERE id=? AND origin='imported'", [workout.id.uuidString])
+        if let stored = stored.first {
+            workout.keepEdits(of: stored)
+            // Reading a workout again must not recalculate its days when nothing about it changed.
+            if workout == stored { return }
+        } else {
+            (workout.importedActivity, workout.importedTitle) = (workout.activity, workout.title)
         }
         try save(workout)
     }
@@ -216,7 +217,6 @@ extension Transaction {
             workout.exportedHealthKitID = try String.fetchOne(db, sql: "SELECT exported FROM workout WHERE id=?", arguments: [id])
         }
         try markWorkoutAndMatches("id=?", id)
-        let family = [.indoorRun, .outdoorRun].contains(workout.activity) ? "run" : workout.activity.rawValue
         try db.execute(
             sql: """
                 INSERT INTO workout VALUES(?,?,?,?,?,?,?,?,?)
@@ -225,22 +225,25 @@ extension Transaction {
                 """,
             arguments: [
                 id, workout.sourceID.rawValue, ms(workout.start), ms(workout.end), workout.origin.rawValue,
-                family, workout.externalID, workout.exportedHealthKitID, try json(workout),
+                workout.activity.family, workout.externalID, workout.exportedHealthKitID, try json(workout),
             ])
         try markWorkoutAndMatches("id=?", id)
     }
 }
 
-/// Several apps can report one workout. An import is hidden behind the workout Pulse tracked itself, and otherwise
-/// behind the longest import from a source that is switched on. An import that a tracked workout already hides
-/// hides nothing itself: what overlaps only that import was a workout of its own.
-private let visibleWorkout = """
+/// Several apps can report one workout. An import is hidden behind the workout Pulse tracked itself, then behind one from a
+/// file the user chose, and otherwise behind the longest import from a source that is switched on. An import that is
+/// itself hidden by one of the first two hides nothing: what overlaps only that import was a workout of its own.
+let visibleWorkout = """
     (w.origin!='imported' OR NOT EXISTS (
                       SELECT 1 FROM workout t WHERE t.origin IN ('tracked','imported') AND \(isSameWorkout("t", "w"))
                       AND (t.origin='tracked' OR (t.source!=w.source AND
-                        (t.source NOT IN \(disabledSources),t.end-t.start,t.id)>(w.source NOT IN \(disabledSources),w.end-w.start,w.id)
-                        AND NOT EXISTS (SELECT 1 FROM workout k WHERE k.origin='tracked' AND \(isSameWorkout("k", "t")))))))
+                        (t.source NOT IN \(disabledSources),\(isFile("t")),t.end-t.start,t.id)>(w.source NOT IN \(disabledSources),\(isFile("w")),w.end-w.start,w.id)
+                        AND NOT EXISTS (SELECT 1 FROM workout k WHERE \(isSameWorkout("k", "t"))
+                          AND (k.origin='tracked' OR (k.origin='imported' AND \(isFile("k"))>\(isFile("t")) AND k.source NOT IN \(disabledSources))))))))
     """
+
+private func isFile(_ row: String) -> String { "(\(row).source LIKE 'file.%')" }
 
 /// Two records share at least 70% of the shorter one. The two days only keep the search short.
 private func isSameWorkout(_ a: String, _ b: String) -> String {

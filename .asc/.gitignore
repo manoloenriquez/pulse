@@ -1,0 +1,4 @@
+# Only the workflow is shared; archives, run state and credentials stay local.
+*
+!.gitignore
+!workflow.json

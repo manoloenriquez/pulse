@@ -67,6 +67,15 @@ extension PulseDatabase {
         try await write([.devices]) { try $0.source(source) }
     }
 
+    /// Gives sources stored by an older version, or restored from its backup, the brand that is recognised now.
+    public func recogniseSources() async throws {
+        let changed = try await sources().filter { $0.recognised != $0 }
+        guard !changed.isEmpty else { return }
+        try await write([.devices]) { tx in
+            for source in changed { try tx.source(source.recognised) }
+        }
+    }
+
     public func devices() async throws -> [WearableDevice] {
         try await writer.read { try $0.records("SELECT payload FROM devices ORDER BY id") }
     }

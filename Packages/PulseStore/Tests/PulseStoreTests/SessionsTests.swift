@@ -86,7 +86,8 @@ private func segment(
         Workout(
             activity: origin == .tracked ? .outdoorRun : .indoorRun, start: epoch.addingTimeInterval(offset),
             end: epoch.addingTimeInterval(offset + 1000), timeZoneIdentifier: "UTC", origin: origin, sourceID: .manual,
-            externalID: external, exportedHealthKitID: origin == .tracked ? "echo" : nil)
+            externalID: external, exportedHealthKitID: origin == .tracked ? "echo" : nil,
+            importedActivity: origin == .imported ? .indoorRun : nil)
     }
     let tracked = workout(.tracked, 0, nil)
     let duplicate = workout(.imported, 300, "other")
@@ -229,7 +230,7 @@ private func segment(
     func run(_ source: String, _ start: Double, _ length: Double) -> Workout {
         Workout(
             activity: .outdoorRun, start: epoch.addingTimeInterval(start), end: epoch.addingTimeInterval(start + length),
-            timeZoneIdentifier: "UTC", origin: .imported, sourceID: SourceID(source), externalID: "\(source)\(start)")
+            timeZoneIdentifier: "UTC", origin: .imported, sourceID: SourceID(source), externalID: "\(source)\(start)", importedActivity: .outdoorRun)
     }
     let garmin = run("garmin", 0, 3600), watch = run("watch", 30, 3500), later = run("watch", 9000, 1000)
     try await db.commitImport(.init(key: "workouts", anchor: Data(), workouts: [garmin, watch, later]))
@@ -250,7 +251,8 @@ private func segment(
     func run(_ source: String, _ start: Double, _ end: Double, _ origin: WorkoutOrigin = .imported) -> Workout {
         Workout(
             activity: .outdoorRun, start: epoch.addingTimeInterval(start), end: epoch.addingTimeInterval(end),
-            timeZoneIdentifier: "UTC", origin: origin, sourceID: SourceID(source), externalID: origin == .imported ? source : nil)
+            timeZoneIdentifier: "UTC", origin: origin, sourceID: SourceID(source), externalID: origin == .imported ? source : nil,
+            importedActivity: origin == .imported ? .outdoorRun : nil)
     }
     let tracked = run("pulse", 0, 1000, .tracked), b = run("b", 200, 1400), c = run("c", 900, 1500)
     try await db.commitImport(.init(key: "workouts", anchor: Data(), workouts: [b, c]))
@@ -267,7 +269,8 @@ private func segment(
     func run(_ source: String, _ start: Double, _ origin: WorkoutOrigin) -> Workout {
         Workout(
             activity: .outdoorRun, start: midnight.addingTimeInterval(start), end: midnight.addingTimeInterval(3000),
-            timeZoneIdentifier: "GMT", origin: origin, sourceID: SourceID(source), externalID: origin == .imported ? source : nil)
+            timeZoneIdentifier: "GMT", origin: origin, sourceID: SourceID(source), externalID: origin == .imported ? source : nil,
+            importedActivity: origin == .imported ? .outdoorRun : nil)
     }
     func settle() async throws {
         for entry in try await db.dirtyDays() { try await db.commit(summary: DailySummary(day: entry.day), generation: entry.generation) }

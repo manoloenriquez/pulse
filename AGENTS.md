@@ -33,6 +33,10 @@ Start with the demo: scheme `Pulse Demo`, or launch argument `-demo`. Debug buil
 (own storage), `-resetState`, `-appearance dark|light`, `-open pulse://metric/recovery`, `-sensor <scenario>` and the
 workout states listed in `TrainStage.swift`.
 
+## TestFlight
+
+- TestFlight: `asc workflow run check` (unsigned archive, safe) · `asc workflow run testflight` (**uploads**; ask the owner first). Details: `README.md`.
+
 ## Environment
 
 No environment variables and no secrets. Signing lives in `Config/Local.xcconfig` (ignored by git), copied from

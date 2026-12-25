@@ -88,3 +88,27 @@ test on macOS. See [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) an
 | [RESEARCH](docs/RESEARCH.md) | Findings and sources |
 | [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md) | What it cannot do |
 | [IMPLEMENTATION_STATUS](docs/IMPLEMENTATION_STATUS.md) | Checklist |
+
+## TestFlight
+
+Releases run through the [`asc`](https://github.com/rorkai/App-Store-Connect-CLI) CLI (`brew install asc`), defined in
+`.asc/workflow.json`. Run from the repo root.
+
+```bash
+asc workflow run check
+```
+
+`check` makes an unsigned Release archive: no Apple account, no upload.
+
+```bash
+asc workflow run testflight GROUP:"Internal" NOTES:"What changed"
+```
+
+`testflight` signs, uploads, waits for processing, then sets the notes and adds the build to that **internal** group
+(both optional). It never submits for review and refuses external groups. It uploads for real: agents ask the owner first.
+
+- Once per Mac: `asc auth login` with an App Manager team key, and Xcode signed in to the team (it does the signing).
+- Once per app: create the app record on the App Store Connect website.
+- It stops on uncommitted changes. `ALLOW_DIRTY:1` overrides that; agents need the owner's OK to use it.
+- The build number is set for the archive automatically (latest upload + 1). The version comes from `MARKETING_VERSION`.
+- If a step fails after `upload`, use the printed `--resume RUN_ID` command. A fresh run would upload a second build.

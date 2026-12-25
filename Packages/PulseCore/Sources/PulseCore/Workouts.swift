@@ -1,58 +1,5 @@
 import Foundation
 
-public enum ActivityType: String, Sendable, Codable, CaseIterable, Hashable, Identifiable {
-    case strength, outdoorRun, indoorRun, walk, cycling, hiking, golf, swimming, hiit, mobility, yoga, cardio, custom
-
-    public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .strength: "Strength"
-        case .outdoorRun: "Outdoor run"
-        case .indoorRun: "Indoor run"
-        case .walk: "Walk"
-        case .cycling: "Cycling"
-        case .hiking: "Hike"
-        case .golf: "Golf"
-        case .swimming: "Swim"
-        case .hiit: "HIIT"
-        case .mobility: "Mobility"
-        case .yoga: "Yoga"
-        case .cardio: "Cardio"
-        case .custom: "Custom"
-        }
-    }
-
-    public var symbolName: String {
-        switch self {
-        case .strength: "dumbbell"
-        case .outdoorRun: "figure.run"
-        case .indoorRun: "figure.run.treadmill"
-        case .walk: "figure.walk"
-        case .cycling: "figure.outdoor.cycle"
-        case .hiking: "figure.hiking"
-        case .golf: "figure.golf"
-        case .swimming: "figure.pool.swim"
-        case .hiit: "figure.highintensity.intervaltraining"
-        case .mobility: "figure.flexibility"
-        case .yoga: "figure.yoga"
-        case .cardio: "figure.mixed.cardio"
-        case .custom: "figure.cooldown"
-        }
-    }
-
-    public var supportsRoute: Bool {
-        switch self {
-        case .outdoorRun, .walk, .cycling, .hiking, .golf: true
-        default: false
-        }
-    }
-
-    /// Swimming cannot be tracked live: Bluetooth and GPS do not work under water.
-    public var supportsLiveTracking: Bool { self != .swimming }
-    public var usesPace: Bool { self == .outdoorRun || self == .indoorRun || self == .walk || self == .hiking }
-}
-
 public enum WorkoutOrigin: String, Sendable, Codable, Hashable { case tracked, manual, imported }
 
 public struct Workout: Hashable, Sendable, Codable, Identifiable {
@@ -77,13 +24,22 @@ public struct Workout: Hashable, Sendable, Codable, Identifiable {
     public var externalID: String?
     /// UUID of the HealthKit workout Pulse wrote for this record, used to avoid importing it back.
     public var exportedHealthKitID: String?
+    /// Values that only some activities have. Read and write them through the subscript.
+    public private(set) var details: [String: Double]?
+    /// What the source called this workout when it was last read. Tells a choice the user made here from the source's own.
+    /// `nil` for workouts from this device and for imports stored before this was kept.
+    public var importedActivity: ActivityType?
+    public var importedTitle: String?
+    /// The file that filled in what this record was missing.
+    public var fileSourceID: SourceID?
 
     public init(id: UUID = UUID(), activity: ActivityType, title: String? = nil, start: Date, end: Date,
                 timeZoneIdentifier: String, pauses: [DateInterval] = [], origin: WorkoutOrigin, sourceID: SourceID,
                 distanceMeters: Double? = nil, activeEnergyKilocalories: Double? = nil,
                 elevationGainMeters: Double? = nil, averageHeartRate: Double? = nil, maximumHeartRate: Double? = nil,
                 perceivedExertion: Double? = nil, notes: String? = nil, externalID: String? = nil,
-                exportedHealthKitID: String? = nil) {
+                exportedHealthKitID: String? = nil, details: [WorkoutMetric: Double] = [:],
+                importedActivity: ActivityType? = nil, importedTitle: String? = nil, fileSourceID: SourceID? = nil) {
         self.id = id
         self.activity = activity
         self.title = title
@@ -102,6 +58,56 @@ public struct Workout: Hashable, Sendable, Codable, Identifiable {
         self.notes = notes
         self.externalID = externalID
         self.exportedHealthKitID = exportedHealthKitID
+        self.importedActivity = importedActivity
+        self.importedTitle = importedTitle
+        self.fileSourceID = fileSourceID
+        for (metric, value) in details { self[metric] = value }
+    }
+
+    /// `nil` when it was not measured or entered. Never zero instead.
+    public subscript(metric: WorkoutMetric) -> Double? {
+        get { details?[metric.rawValue] }
+        set {
+            var values = details ?? [:]
+            values[metric.rawValue] = newValue.flatMap { $0.isFinite ? $0 : nil }
+            details = values.isEmpty ? nil : values
+        }
+    }
+
+    /// Takes over what `other` measured and this record lacks. What is already here stays.
+    public mutating func fillGaps(from other: Workout) {
+        distanceMeters = distanceMeters ?? other.distanceMeters
+        activeEnergyKilocalories = activeEnergyKilocalories ?? other.activeEnergyKilocalories
+        elevationGainMeters = elevationGainMeters ?? other.elevationGainMeters
+        averageHeartRate = averageHeartRate ?? other.averageHeartRate
+        maximumHeartRate = maximumHeartRate ?? other.maximumHeartRate
+        perceivedExertion = perceivedExertion ?? other.perceivedExertion
+        notes = notes ?? other.notes
+        if let values = other.details { details = (details ?? [:]).merging(values) { own, _ in own } }
+    }
+
+    /// For an import that was read again: `stored` is what Pulse has, this is what the source says now. What the user changed
+    /// stays, times and measurements follow the source, and a value the source no longer gives is kept.
+    public mutating func keepEdits(of stored: Workout) {
+        (importedActivity, importedTitle) = (activity, title)
+        let isAutomatic: (activity: Bool, title: Bool)
+        if let was = stored.importedActivity {
+            isAutomatic = (stored.activity == was, stored.title == stored.importedTitle)
+        } else {
+            // Stored by the first version, which kept no note of what the source said. What it chose by itself is known:
+            // it named only workouts of a kind it did not have.
+            let names: Set = ["Other workout", "Basketball", "Tennis", "Soccer", "Pilates", "Boxing", "Pickleball"]
+            let named = stored.activity == .custom && stored.title.map { names.contains($0) || $0 == title } == true
+            isAutomatic = (named || stored.activity == activity.firstVersionImport, named || stored.activity != .custom && stored.title == nil)
+        }
+        if !isAutomatic.activity { activity = stored.activity }
+        // The name belongs to the activity: it only changes together with it.
+        if !isAutomatic.title || !isAutomatic.activity { title = stored.title }
+        notes = stored.notes ?? notes
+        perceivedExertion = stored.perceivedExertion ?? perceivedExertion
+        exportedHealthKitID = exportedHealthKitID ?? stored.exportedHealthKitID
+        fileSourceID = fileSourceID ?? stored.fileSourceID
+        fillGaps(from: stored)
     }
 
     public var displayTitle: String { title.flatMap { $0.isEmpty ? nil : $0 } ?? activity.title }
@@ -119,15 +125,18 @@ public struct RoutePoint: Hashable, Sendable, Codable {
     public var altitude: Double?
     public var horizontalAccuracy: Double
     public var speed: Double?
+    /// True when nothing is known about the way from the previous point, for example after a pause. `nil` means no.
+    public var startsSegment: Bool?
 
     public init(timestamp: Date, latitude: Double, longitude: Double, altitude: Double? = nil,
-                horizontalAccuracy: Double, speed: Double? = nil) {
+                horizontalAccuracy: Double, speed: Double? = nil, startsSegment: Bool? = nil) {
         self.timestamp = timestamp
         self.latitude = latitude
         self.longitude = longitude
         self.altitude = altitude
         self.horizontalAccuracy = horizontalAccuracy
         self.speed = speed
+        self.startsSegment = startsSegment
     }
 }
 
