@@ -69,6 +69,7 @@
 		6BA8531D71BC48E29BD16ECC /* PreviewData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EEC3DA83F4B84273D1B2EC /* PreviewData.swift */; };
 		6BE91CF4220F2A637B8CF7DC /* StrengthLogEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EB23A61CFC0A2E58A8FF1E1 /* StrengthLogEditor.swift */; };
 		71F39D02ED5BD339667E8C37 /* TrainPreviews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A6F3B1DFE6321A0FDC75D26 /* TrainPreviews.swift */; };
+		745B75DCF82DBD333096F867 /* SharedWorkout.swift in Sources */ = {isa = PBXBuildFile; fileRef = D01C82106B110EB1E4C268EA /* SharedWorkout.swift */; };
 		7583A1F803F5C025AF66BADA /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AFF89748C438B2C6729398C /* Palette.swift */; };
 		78C6122344747E555A5DF17A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0AE5E25194558D68B33915D /* SettingsView.swift */; };
 		7DB2D31BF5D657861FF16ACC /* DeviceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48079C1C04B29D99A81C8BBE /* DeviceView.swift */; };
@@ -347,6 +348,7 @@
 		C25F5DD7C92C35901CCE6435 /* SimulatedLocationSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatedLocationSource.swift; sourceTree = "<group>"; };
 		C87AB45F0558C879D6A0987A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		CC08E1DD5250DBB9C5DCDEB2 /* WorkoutLocationSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutLocationSource.swift; sourceTree = "<group>"; };
+		D01C82106B110EB1E4C268EA /* SharedWorkout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedWorkout.swift; sourceTree = "<group>"; };
 		D0AE5E25194558D68B33915D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		D36F3EBF32C5D3BA786F65C9 /* WorkoutLiveActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutLiveActivityController.swift; sourceTree = "<group>"; };
 		D496833E2E63E04C112EEBCA /* TrainParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainParts.swift; sourceTree = "<group>"; };
@@ -617,6 +619,7 @@
 		7E5028DC724CDC7935024BD8 /* Watch */ = {
 			isa = PBXGroup;
 			children = (
+				D01C82106B110EB1E4C268EA /* SharedWorkout.swift */,
 				763B7036CE92BC8C23292854 /* WatchLink.swift */,
 			);
 			path = Watch;
@@ -1172,6 +1175,7 @@
 				C439DE09C8AB7DFEA46E89B2 /* Router.swift in Sources */,
 				7ED507EC76EC90CB759C531C /* SetCard.swift in Sources */,
 				78C6122344747E555A5DF17A /* SettingsView.swift in Sources */,
+				745B75DCF82DBD333096F867 /* SharedWorkout.swift in Sources */,
 				9D5BD09172AAD1B0E1BD6271 /* SimulatedLocationSource.swift in Sources */,
 				424BF9AB3CF7ACC6214638C7 /* SleepDetailView.swift in Sources */,
 				A59648A0C327D82A22C575C8 /* SleepEditorView.swift in Sources */,

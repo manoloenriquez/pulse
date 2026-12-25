@@ -35,30 +35,46 @@ extension WorkoutReader {
         guard try data.long(end + 4) == 0, try data.word(end + 8) == count,
               try directory + data.long(end + 12) == end else { throw .damaged }
         var entry = directory
+        var problem: WorkoutFileError?
         for _ in 0..<count {
-            guard entry + 46 <= end, try data.long(entry) == 0x02014B50 else { throw .damaged }
-            let flags = try data.word(entry + 8), method = try data.word(entry + 10)
-            let compressed = try data.long(entry + 20), original = try data.long(entry + 24)
-            let local = try data.long(entry + 42)
-            guard flags & 1 == 0, method == 0 || method == 8 else { throw .unsupported }
-            guard local + 30 <= directory, try data.long(local) == 0x04034B50,
-                  try data.word(local + 8) == method, try data.word(local + 6) == flags else { throw .damaged }
-            let start = try local + 30 + data.word(local + 26) + data.word(local + 28)
-            guard start + compressed <= directory else { throw .damaged }
-            let bytes = data[start..<(start + compressed)]
-            let output: Data
-            if method == 0 {
-                guard compressed <= remainingBytes else { throw .tooLarge }
-                remainingBytes -= compressed
-                output = Data(bytes)
-            } else {
-                output = try inflate(bytes)
+            let kept = items.count
+            do throws(WorkoutFileError) {
+                guard entry + 46 <= end, try data.long(entry) == 0x02014B50 else { throw .damaged }
+                try readMember(at: entry, before: directory, of: data)
+            } catch {
+                guard error != .tooLarge else { throw error }
+                // One broken file does not take the good ones with it.
+                items.removeSubrange(kept...)
+                unreadable += 1
+                problem = problem ?? error
             }
-            guard output.count == original, try output.checksum == data.long(entry + 16) else { throw .damaged }
-            try read(output, container: .zip)
+            guard entry + 46 <= end else { break }
             entry += try 46 + data.word(entry + 28) + data.word(entry + 30) + data.word(entry + 32)
         }
-        guard entry == end else { throw .damaged }
+        if entry != end { problem = problem ?? .damaged }
+        if items.isEmpty, let problem { throw problem }
+    }
+
+    private func readMember(at entry: Int, before directory: Int, of data: Data) throws(WorkoutFileError) {
+        let flags = try data.word(entry + 8), method = try data.word(entry + 10)
+        let compressed = try data.long(entry + 20), original = try data.long(entry + 24)
+        let local = try data.long(entry + 42)
+        guard flags & 1 == 0, method == 0 || method == 8 else { throw .unsupported }
+        guard local + 30 <= directory, try data.long(local) == 0x04034B50,
+              try data.word(local + 8) == method, try data.word(local + 6) == flags else { throw .damaged }
+        let start = try local + 30 + data.word(local + 26) + data.word(local + 28)
+        guard start + compressed <= directory else { throw .damaged }
+        let bytes = data[start..<(start + compressed)]
+        let output: Data
+        if method == 0 {
+            guard compressed <= remainingBytes else { throw .tooLarge }
+            remainingBytes -= compressed
+            output = Data(bytes)
+        } else {
+            output = try inflate(bytes)
+        }
+        guard output.count == original, try output.checksum == data.long(entry + 16) else { throw .damaged }
+        try read(output, container: .zip)
     }
 
     private func inflate(_ bytes: Data) throws(WorkoutFileError) -> Data {

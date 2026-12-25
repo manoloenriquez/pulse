@@ -31,7 +31,9 @@ final class WorkoutFileImport {
         var tally = Tally()
         for url in urls {
             do throws(WorkoutFileError) {
-                for item in try await Self.read(url, timeZone: .current) {
+                let contents = try await Self.read(url, timeZone: .current)
+                tally.unreadable += Array(repeating: .damaged, count: contents.unreadable)
+                for item in contents.workouts {
                     do { tally.add(try await services.database.importFile(item)) } catch { tally.unsaved += 1 }
                 }
             } catch { tally.unreadable.append(error) }
@@ -41,17 +43,15 @@ final class WorkoutFileImport {
     }
 
     /// Reads one file away from the main thread.
-    @concurrent private static func read(_ url: URL, timeZone: TimeZone) async throws(WorkoutFileError) -> [WorkoutImport] {
+    @concurrent private static func read(_ url: URL, timeZone: TimeZone) async throws(WorkoutFileError) -> WorkoutFile.Contents {
         let isScoped = url.startAccessingSecurityScopedResource()
         defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         guard size <= maximumSize else { throw .tooLarge }
         guard let data = try? Data(contentsOf: url) else { throw .damaged }
-        return try WorkoutFile.read(data, timeZone: timeZone).map { item in
-            var item = item
-            item.describeRoute()
-            return item
-        }
+        var contents = try WorkoutFile.read(data, timeZone: timeZone)
+        for index in contents.workouts.indices { contents.workouts[index].describeRoute() }
+        return contents
     }
 
     /// Far more than a day of recording every second.

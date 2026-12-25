@@ -94,3 +94,9 @@ private func item(_ workout: Workout, known: Bool = true, route: Bool = true) ->
     try await db.recogniseSources()
     #expect(try await db.sources().map(\.kind) == [.oura])
 }
+
+@Test func anImpossibleDurationIsNotStored() async throws {
+    let db = try PulseDatabase.inMemory()
+    await #expect(throws: StoreError.invalidData) { try await db.importFile(item(workout(.outdoorRun, 0, 49 * 3600, .imported, file.id))) }
+    #expect(try await db.workouts(in: window).isEmpty)
+}

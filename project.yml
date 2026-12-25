@@ -140,6 +140,8 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: "$(PULSE_BUNDLE_PREFIX).pulse"
         WKBackgroundModes: [workout-processing]
+        # The route of an outdoor workout, also with the wrist down.
+        UIBackgroundModes: [location]
         ITSAppUsesNonExemptEncryption: false
         NSHealthShareUsageDescription: Pulse shows your heart rate, distance and energy during a workout and sends the heart rate to Pulse on your iPhone.
         NSHealthUpdateUsageDescription: Pulse saves workouts you record on this watch to Apple Health.

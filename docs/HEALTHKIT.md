@@ -97,12 +97,18 @@ The watch app owns an `HKWorkoutSession` with its `HKLiveWorkoutBuilder` and mir
 is offered only once and may start Pulse in the background.
 
 - Pause, continue and end travel as the state of the shared session. Heart rate and a few notes travel as `WatchMessage`.
+- A mirrored session says little about itself, so the iPhone decides nothing until the watch has described its workout. Once joined,
+  both sides name the iPhone's workout in every message that concerns its end, and events of an older session are ignored.
+- `SharedWorkout` notes in the preferences how each shared workout ended until the watch has answered. A watch that returns late is
+  told to end at the stored time, or to discard a workout it had not joined yet, which the iPhone then saved itself.
 - The iPhone joins if its own workout has the same Apple Health activity type. It then keeps the record; the watch saves to Apple
   Health. The record is marked `watch` until the watch reports the identifier of the saved workout, so it is never written twice
   and its copy is not imported. If the watch could not save, the mark is removed and the iPhone's own export applies.
 - The watch copy is a different source than the iPhone app, so an unjoined workout is imported like any other.
 - watchOS reports a started link even when the iPhone is out of reach. Only a message that arrives proves the link, so the
   watch keeps trying every 30 seconds.
+- During an outdoor workout the watch app holds a `CLBackgroundActivitySession`, so the route continues with the wrist down. It ends
+  with the workout.
 - The watch asks for its own permission, on the watch, at the first workout.
 
 ## Verification

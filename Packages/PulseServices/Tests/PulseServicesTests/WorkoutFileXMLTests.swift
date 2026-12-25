@@ -96,6 +96,27 @@ struct WorkoutFileXMLTests {
         #expect(throws: WorkoutFileError.unsupported) { try decode(Data("<html/>".utf8)) }
     }
 
+    @Test func `a stray date neither stretches a workout nor hides that it is broken`() throws {
+        func track(_ offsets: [Int]) -> Data {
+            let start = Date(timeIntervalSince1970: 1_746_057_600)
+            let points = offsets.map { "<trkpt lat='10' lon='12'><time>\((start + Double($0)).formatted(.iso8601))</time></trkpt>" }
+            return Data("<gpx><trk><type>running</type><trkseg>\(points.joined())</trkseg></trk></gpx>".utf8)
+        }
+        let run = Array(stride(from: 0, through: 600, by: 10)), day = 86_400
+        // Years away, a day away, and before the start.
+        for stray in [900 * day / 10, day, -5 * day] {
+            let workout = try #require(decode(track(run + [stray])).first)
+            #expect(workout.workout.elapsedDuration == 600)
+            #expect(workout.route.count == run.count)
+        }
+        // An overnight break stays part of one long recording.
+        let night = try decode(track(run + run.map { $0 + 14 * 3600 }))
+        #expect(night.map(\.workout.elapsedDuration) == [14 * 3600 + 600])
+        // No part is clearly the workout.
+        #expect(throws: WorkoutFileError.damaged) { try decode(track(run + run.map { $0 + 5 * day })) }
+        #expect(throws: WorkoutFileError.tooLarge) { try decode(track(Array(stride(from: 0, through: 3 * day, by: 600)))) }
+    }
+
     @Test func `thinning keeps segment boundaries and endpoints`() throws {
         var points: [FilePoint] = []
         let base = Date(timeIntervalSince1970: 1_700_000_000)

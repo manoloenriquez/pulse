@@ -15,8 +15,20 @@ final class WatchWorkout {
         var distance: Double?
         var energy: Double?
         var isSaved: Bool
-        /// The iPhone keeps the record in Pulse itself.
+        /// The iPhone keeps the record in Pulse itself, and was in reach at the end.
         var isOnPhone: Bool
+    }
+
+    /// What Apple Health does not know about a running workout. Kept on disk, in case the app closes during it.
+    private struct Notes: Codable {
+        var activity = ActivityType.custom
+        var isRequested = false
+        /// The iPhone's workout that this one belongs to.
+        var workoutID: UUID?
+
+        static let key = "running"
+        static var saved: Notes? { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Notes.self, from: $0) } }
+        func save() { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key) }
     }
 
     enum Phase: Equatable {
@@ -26,13 +38,14 @@ final class WatchWorkout {
     }
 
     private(set) var phase = Phase.idle
-    private(set) var activity = ActivityType.custom
+    private var notes = Notes()
+    var activity: ActivityType { notes.activity }
     private(set) var isPaused = false
     private(set) var heartRate: WatchMessage.Reading?
     private(set) var distance: Double?
     private(set) var energy: Double?
     /// The iPhone records this workout too.
-    private(set) var isJoined = false
+    var isJoined: Bool { notes.workoutID != nil }
 
     private static let log = Logger(subsystem: "Pulse", category: "watch.workout")
     @ObservationIgnored private let store = HKHealthStore()
@@ -47,6 +60,8 @@ final class WatchWorkout {
     /// The last message got through. watchOS reports a started link even when the iPhone is out of reach.
     @ObservationIgnored private var isReachable = false
     @ObservationIgnored private var isDiscarding = false
+    /// The iPhone began another workout while this one was still being saved.
+    @ObservationIgnored private var next: ActivityType?
 
     /// Time without pauses, for a clock that updates itself.
     func elapsed(at date: Date) -> TimeInterval { builder?.elapsedTime(at: date) ?? 0 }
@@ -54,9 +69,13 @@ final class WatchWorkout {
     // MARK: - Beginning
 
     func start(_ activity: ActivityType, isRequestedByPhone: Bool = false) async {
-        guard session == nil, phase != .preparing else { return }
+        guard session == nil, phase != .preparing else {
+            if phase == .saving, isRequestedByPhone { next = activity }
+            return
+        }
         phase = .preparing
-        self.activity = activity
+        isDiscarding = false
+        notes = Notes(activity: activity, isRequested: isRequestedByPhone)
         do {
             try await requestAccess()
             guard store.authorizationStatus(for: .workoutType()) == .sharingAuthorized else {
@@ -71,6 +90,7 @@ final class WatchWorkout {
             session.startActivity(with: start)
             try await builder.beginCollection(at: start)
             if activity.supportsRoute { beginRoute() }
+            notes.save()
             phase = .active
             await mirror()
         } catch {
@@ -85,9 +105,13 @@ final class WatchWorkout {
         guard session == nil, let session = try? await store.recoverActiveWorkoutSession() else { return }
         let builder = session.associatedWorkoutBuilder()
         builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: session.workoutConfiguration)
-        activity = session.workoutConfiguration.activity
+        let configured = session.workoutConfiguration.activity
+        // Notes of another workout must not rename this one.
+        notes = Notes.saved.flatMap { $0.activity.healthActivity == configured.healthActivity ? $0 : nil } ?? Notes(activity: configured)
         follow(session, builder)
         isPaused = session.state == .paused
+        // Closed while it was being saved. No event will come for that any more.
+        if session.state == .stopped { return await finish(at: session.endDate ?? .now) }
         if activity.supportsRoute { beginRoute() }
         phase = .active
         refresh()
@@ -128,6 +152,7 @@ final class WatchWorkout {
         session?.stopActivity(with: .now)
     }
     func discard() {
+        guard phase == .active else { return }
         isDiscarding = true
         end()
     }
@@ -136,23 +161,26 @@ final class WatchWorkout {
     private func handle(_ event: Event) async {
         switch event {
         case .collected: refresh()
-        case .state(let state, let date):
+        case .state(let state, let date, let id):
+            guard id == session.map(ObjectIdentifier.init) else { return }
             isPaused = state == .paused
             if state == .stopped { await finish(at: date) }
-        case .failed:
-            guard phase == .active || phase == .saving else { return }
+        case .failed(let id):
+            guard id == session.map(ObjectIdentifier.init), phase == .active || phase == .saving else { return }
             await finish(at: .now)
-        case .messages(let messages):
+        case .messages(let messages, let id):
+            guard id == session.map(ObjectIdentifier.init) else { return }
             for message in messages {
                 switch message {
-                case .joined(let exact):
-                    activity = exact
-                    isJoined = true
+                case .joined(let exact, let workoutID):
+                    notes.activity = exact
+                    notes.workoutID = workoutID
+                    notes.save()
                 case .discard: discard()
                 default: break
                 }
             }
-        case .disconnected: isReachable = false
+        case .disconnected(let id): if id == session.map(ObjectIdentifier.init) { isReachable = false }
         }
     }
 
@@ -179,7 +207,9 @@ final class WatchWorkout {
             try await session.startMirroringToCompanionDevice()
             isMirroring = true
             isReachable = true
-            send(.recording(activity, start: session.startDate ?? .now))
+            let now = Date.now
+            send(.recording(.init(activity: activity, start: session.startDate ?? now, elapsed: elapsed(at: now), date: now,
+                                  isPaused: session.state == .paused, isRequested: notes.isRequested, workoutID: notes.workoutID)))
         } catch { Self.log.info("Not mirrored: \(error.localizedDescription, privacy: .public)") }
     }
 
@@ -213,18 +243,22 @@ final class WatchWorkout {
                 isSaved = true
             } catch { Self.log.error("Could not save: \(error.localizedDescription, privacy: .public)") }
             // Before the session ends, which also closes the link to the iPhone.
-            if isMirroring, let data = (isSaved ? WatchMessage.saved(saved?.uuid) : .notSaved).data {
+            if isMirroring, let data = (isSaved ? WatchMessage.saved(saved?.uuid, workoutID: notes.workoutID) : .notSaved(workoutID: notes.workoutID)).data {
                 try? await session.sendToRemoteWorkoutSession(data: data)
             }
         }
         let perMinute = HKUnit.count().unitDivided(by: .minute())
         let summary = Summary(activity: activity, duration: saved?.duration ?? builder.elapsedTime(at: end),
                               averageHeartRate: saved?.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: perMinute),
-                              distance: distance, energy: energy, isSaved: isSaved, isOnPhone: isJoined)
+                              distance: distance, energy: energy, isSaved: isSaved, isOnPhone: isJoined && isReachable)
         let wasDiscarded = isDiscarding
         session.end()
         reset()
         phase = wasDiscarded ? .idle : .finished(summary)
+        if let next {
+            self.next = nil
+            await start(next, isRequestedByPhone: true)
+        }
     }
 
     private func reset() {
@@ -235,7 +269,8 @@ final class WatchWorkout {
         heartRate = nil
         distance = nil
         energy = nil
-        isJoined = false
+        notes = Notes()
+        UserDefaults.standard.removeObject(forKey: Notes.key)
         isMirroring = false
         isReachable = false
         isDiscarding = false
@@ -246,9 +281,9 @@ final class WatchWorkout {
 private extension WatchWorkout {
     enum Event: Sendable {
         case collected
-        case state(HKWorkoutSessionState, Date)
-        case messages([WatchMessage])
-        case failed, disconnected
+        case state(HKWorkoutSessionState, Date, ObjectIdentifier)
+        case messages([WatchMessage], ObjectIdentifier)
+        case failed(ObjectIdentifier), disconnected(ObjectIdentifier)
     }
 
     /// Lines up what Apple Health reports, in order.
@@ -261,10 +296,10 @@ private extension WatchWorkout {
             super.init()
         }
 
-        func workoutSession(_ session: HKWorkoutSession, didChangeTo state: HKWorkoutSessionState, from: HKWorkoutSessionState, date: Date) { continuation.yield(.state(state, date)) }
-        func workoutSession(_ session: HKWorkoutSession, didFailWithError error: any Error) { continuation.yield(.failed) }
-        func workoutSession(_ session: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) { continuation.yield(.messages(data.compactMap { WatchMessage($0) })) }
-        func workoutSession(_ session: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: (any Error)?) { continuation.yield(.disconnected) }
+        func workoutSession(_ session: HKWorkoutSession, didChangeTo state: HKWorkoutSessionState, from: HKWorkoutSessionState, date: Date) { continuation.yield(.state(state, date, ObjectIdentifier(session))) }
+        func workoutSession(_ session: HKWorkoutSession, didFailWithError error: any Error) { continuation.yield(.failed(ObjectIdentifier(session))) }
+        func workoutSession(_ session: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) { continuation.yield(.messages(data.compactMap { WatchMessage($0) }, ObjectIdentifier(session))) }
+        func workoutSession(_ session: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: (any Error)?) { continuation.yield(.disconnected(ObjectIdentifier(session))) }
         func workoutBuilder(_ builder: HKLiveWorkoutBuilder, didCollectDataOf types: Set<HKSampleType>) { continuation.yield(.collected) }
         func workoutBuilderDidCollectEvent(_ builder: HKLiveWorkoutBuilder) {}
     }
@@ -275,11 +310,14 @@ private final class RouteRecorder {
     private let series: HKWorkoutRouteBuilder
     private var updates: Task<Void, Never>?
     private let manager = CLLocationManager()
+    /// Keeps positions coming with the wrist down. Ends with the route.
+    private var background: CLBackgroundActivitySession?
 
     init(_ series: HKWorkoutRouteBuilder) { self.series = series }
 
     func start() {
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        background = CLBackgroundActivitySession()
         updates = Task { [series] in
             do {
                 for try await update in CLLocationUpdate.liveUpdates(.fitness) {
@@ -296,5 +334,7 @@ private final class RouteRecorder {
     func stop() async {
         updates?.cancel()
         _ = await updates?.value
+        background?.invalidate()
+        background = nil
     }
 }

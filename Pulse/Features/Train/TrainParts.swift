@@ -334,9 +334,11 @@ struct WatchRecording: View {
     @Environment(WatchLink.self) private var watch
     @Environment(LiveMonitor.self) private var live
     @Environment(HealthController.self) private var health
+    @Environment(\.services) private var services
 
     var body: some View {
-        if let recording = watch.recording, watch.joinedID == nil {
+        // The demo has nothing to do with the watch on the wrist.
+        if let recording = watch.recording, watch.joinedID == nil, services?.isDemo == false {
             VStack(alignment: .leading, spacing: Space.s) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {

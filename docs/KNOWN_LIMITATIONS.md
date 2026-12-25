@@ -47,6 +47,8 @@ Ski runs, step counts and imported files were tested with generated recordings o
 - Power is read from files and from Apple Health. Pulse does not connect to power meters or cadence sensors.
 - Workout files hold up to 64 MB, a ZIP up to 20 workouts. ZIP files are chosen in Train; other apps can hand over FIT, TCX and
   GPX directly. Calories in files are left out, because most include what your body uses at rest.
+- A workout in a file can last up to 48 hours. Single points with a date far from the rest are ignored; a file in which no part is
+  clearly the workout is refused. In a ZIP, broken files are counted and skipped.
 - The exercise library has no videos.
 - When two apps report the same workout, Pulse shows the longer record. It recognises them only if both name the same
   kind of activity.
@@ -58,6 +60,9 @@ Ski runs, step counts and imported files were tested with generated recordings o
   Apple Health keeps.
 - A workout is matched with the one on the iPhone only if both are of the same kind for Apple Health.
 - If the link breaks before the watch reports that it saved, Pulse on the iPhone does not write its own copy to Apple Health.
+- If a shared workout ends on the iPhone while the watch is out of reach, the watch keeps running until it is back. It then ends at
+  the time the iPhone recorded. After three days without contact it has to be ended on the watch.
+- A second workout started within seconds of the last one reaches the watch only after it has finished saving.
 
 ## Apple Health
 

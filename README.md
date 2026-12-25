@@ -55,7 +55,7 @@ Bluetooth does not exist in the simulator, so real sensors need a real iPhone.
 | Capability | Target | Why |
 | --- | --- | --- |
 | HealthKit | Watch app | Run and save a workout |
-| Background mode: workout processing | Watch app | Keep measuring during a workout with the wrist down |
+| Background modes: workout processing, location | Watch app | Keep measuring, and follow an outdoor route, during a workout with the wrist down |
 | HealthKit, with background delivery | App | Import from Apple Health, optional workout export |
 | App Groups | App and widget | A small file with rounded scores for the widgets |
 | Background modes: Bluetooth, location | App | Record from the sensor while locked; follow a route during a workout you started |

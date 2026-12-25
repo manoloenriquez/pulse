@@ -176,8 +176,10 @@ Needs an Apple Watch with watchOS 11 or later, paired with the iPhone. Nothing h
 - [ ] 11h. Walk out of range for five minutes during a shared workout. Heart rate returns by itself, and the workout is stored once.
 - [ ] 11i. Force quit Pulse on the iPhone during a shared workout, then open it. Both continue.
 - [ ] 11j. Connect a chest strap during a shared workout. Pulse shows the strap.
-- [ ] 11k. Outdoors, the workout in the Fitness app has a route.
-- [ ] 11l. Watch battery used in one hour: ______ %
+- [ ] 11k. Outdoors with the wrist down for ten minutes, the workout in the Fitness app has a route without gaps.
+- [ ] 11l. Finish on the iPhone and start another workout within five seconds. The watch joins the new one, and both are stored once.
+- [ ] 11m. Turn the watch to Airplane Mode during a shared workout, finish on the iPhone, then turn it off again. The watch ends too.
+- [ ] 11n. Watch battery used in one hour: ______ %
 
 ## 12. Skiing, steps and files
 

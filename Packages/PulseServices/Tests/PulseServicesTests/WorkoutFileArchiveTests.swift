@@ -67,6 +67,14 @@ struct WorkoutFileArchiveTests {
         #expect(throws: WorkoutFileError.tooLarge) { try decode(zip(Array(repeating: runFile(), count: 21))) }
     }
 
+    @Test func `one broken member does not cost the others`() throws {
+        let broken = Data(runFile().prefix(30))
+        let contents = try WorkoutFile.read(zip([gpxFile, broken, tcxFile]), timeZone: .gmt)
+        #expect(contents.workouts.map(\.workout.activity) == [.trailRun, .cycling])
+        #expect(contents.unreadable == 1)
+        #expect(throws: WorkoutFileError.damaged) { try decode(zip([broken, broken])) }
+    }
+
     @Test func `inflation stops even if the directory promises only one byte`() throws {
         let compressed = try deflate(Data(repeating: 0, count: 1_048_576), repetitions: 129)
         let archive = try zip([Data([0])], payload: compressed)

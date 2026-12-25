@@ -4,6 +4,9 @@ import PulseCore
 
 /// One workout read from a file, ready to store.
 public struct WorkoutImport: Sendable, Hashable {
+    /// Two days, longer than nearly every ultramarathon. Beyond that a file has a wrong date.
+    public static let maximumDuration: TimeInterval = 48 * 3600
+
     public var workout: Workout
     /// The file did not say which sport it was, so it may match a workout of any kind.
     public var isActivityKnown: Bool
@@ -39,7 +42,7 @@ extension PulseDatabase {
     /// Stores a workout from a file with everything that belongs to it, or nothing at all. Importing a file twice changes nothing.
     public func importFile(_ item: WorkoutImport) async throws -> WorkoutImportResult {
         try await write([.workouts, .samples, .devices]) { tx in
-            guard item.workout.end > item.workout.start, item.workout.origin == .imported,
+            guard item.workout.end > item.workout.start, item.workout.elapsedDuration <= WorkoutImport.maximumDuration, item.workout.origin == .imported,
                   item.heartRate.allSatisfy({ $0.sourceID == item.source.id }) else { throw StoreError.invalidData }
             try tx.source(item.source)
             let heartRate = try tx.insert(item.heartRate)

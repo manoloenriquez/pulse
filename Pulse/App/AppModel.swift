@@ -126,6 +126,7 @@ final class AppModel {
         try await services.database.checkBackup(file)
         publisher?.cancel()
         phase = .launching
+        watch.attach(nil)
         await services.stop()
         self.services = nil
         var result = Notice(title: "Backup restored", text: "Your data is back.")
@@ -171,6 +172,7 @@ final class AppModel {
         let isDemo = wantsDemo && !isErasing
         phase = isDemo ? .preparingDemo(0) : .launching
         publisher?.cancel()
+        watch.attach(nil)
         if let services { await services.stop() }
         services = nil
         do {

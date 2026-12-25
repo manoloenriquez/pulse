@@ -8,12 +8,12 @@ import PulseStore
 
 /// Another device that takes part in the workout. Told only about what the user did here.
 protocol WorkoutCompanion: AnyObject {
-    func workoutStarted(_ activity: ActivityType)
+    func workoutStarted(_ id: UUID, _ activity: ActivityType, at start: Date)
     func workoutPaused()
     func workoutResumed()
-    func workoutEnded(isDiscarded: Bool)
-    /// The companion puts this workout into Apple Health, so the iPhone must not.
-    func savesToHealth(_ id: UUID) -> Bool
+    func workoutEnded(_ id: UUID, at end: Date, isDiscarded: Bool)
+    /// The copy that the companion puts into Apple Health. `nil` leaves that to the iPhone.
+    func healthKitID(for id: UUID) -> String?
 }
 
 /// The workout in progress, if any.
@@ -54,6 +54,8 @@ final class WorkoutController {
     private(set) var snow: SnowAnalysis?
     /// Changes when a rest runs out while the app is open.
     private(set) var restsFinished = 0
+    /// The last workout that ended on the companion and was stored without anyone looking.
+    private(set) var endedElsewhere: UUID?
     /// True while the session cannot be written to disk.
     private(set) var isSaveFailing = false
 
@@ -195,6 +197,7 @@ final class WorkoutController {
     private func begin(_ new: WorkoutSession, isResuming: Bool = false) async {
         guard !isOccupied else { return }
         session = new
+        endedElsewhere = nil
         if reference.exercises.isEmpty { await reference.loadLibrary() }
         await reference.loadPrevious(new.strength.items.map(\.exerciseID), excluding: nil, before: new.start)
         await prepareLoad(for: new)
@@ -210,7 +213,7 @@ final class WorkoutController {
             activityController.start(title: lockScreenTitle(new), symbolName: new.activity.symbolName, state: state, at: now)
         }
         await persist()
-        companion?.workoutStarted(new.activity)
+        if !isResuming { companion?.workoutStarted(new.id, new.activity, at: new.start) }
         // Not awaited: the answer comes from another process and only decides whether a hint is shown.
         if new.activity == .strength { Task { await restNotifier.refresh() } }
     }
@@ -452,7 +455,10 @@ final class WorkoutController {
         guard var finished = session, finished.id == id, !isEnding else { return }
         finished.finish(at: date)
         guard let draft = Self.draft(finished) else { return }
-        do { try await save(draft) } catch { Self.log.error("Could not save the workout: \(error.localizedDescription, privacy: .public)") }
+        do {
+            try await save(draft)
+            endedElsewhere = id
+        } catch { Self.log.error("Could not save the workout: \(error.localizedDescription, privacy: .public)") }
     }
 
     private static func draft(_ session: WorkoutSession) -> Draft? {
@@ -463,6 +469,7 @@ final class WorkoutController {
 
     /// Stores the workout, ends the session and offers it to Apple Health.
     func save(_ draft: Draft) async throws {
+        if draft.id == endedElsewhere { return try await addEdits(of: draft) }
         guard !isEnding else { throw EndError.busy }
         guard draft.id == (session ?? unfinished)?.id else { throw EndError.notCurrent }
         isEnding = true
@@ -477,21 +484,38 @@ final class WorkoutController {
         // Saved before the review had counted them. Never asks: that belongs to a moment when someone reads the question.
         if workout.activity.profile.countsSteps, workout[.steps] == nil, StepCounter.isAllowed, !preferences.isDemo,
            let steps = await StepCounter.count(in: workout.activeIntervals) { workout.add(steps) }
-        if companion?.savesToHealth(workout.id) == true { workout.exportedHealthKitID = WatchLink.pendingExport }
+        workout.exportedHealthKitID = companion?.healthKitID(for: workout.id)
         // The workout appears and the running session disappears in one step. A failure leaves everything as it was.
         try await end { [database, workout] in
             try await database.save(workout: workout, sets: draft.sets, route: draft.route, endsActiveSession: true)
         }
-        companion?.workoutEnded(isDiscarded: false)
+        companion?.workoutEnded(workout.id, at: workout.end, isDiscarded: false)
         await health.export(workout)
     }
 
-    func discard() async throws {
+    /// The review was open when the workout ended on the companion. What was typed there is added; what was measured stays.
+    private func addEdits(of draft: Draft) async throws {
+        guard var stored = try await database.workout(id: draft.id) else { throw EndError.notCurrent }
+        let edited = draft.workout
+        (stored.title, stored.notes, stored.perceivedExertion) = (edited.title, edited.notes, edited.perceivedExertion)
+        stored.distanceMeters = stored.distanceMeters ?? edited.distanceMeters
+        for metric in stored.activity.profile.metrics where stored[metric] == nil { stored[metric] = edited[metric] }
+        try await database.save(workout: stored)
+    }
+
+    /// - Parameter id: The workout under review. It may have ended and been stored in the meantime.
+    func discard(_ id: UUID? = nil) async throws {
+        if let id, id == endedElsewhere {
+            try await database.deleteWorkout(id: id)
+            endedElsewhere = nil
+            return
+        }
         guard !isEnding else { throw EndError.busy }
         isEnding = true
         defer { isEnding = false }
+        let discarded = session?.id
         try await clear()
-        companion?.workoutEnded(isDiscarded: true)
+        if let discarded { companion?.workoutEnded(discarded, at: now, isDiscarded: true) }
     }
 
     /// Saves the workout and stops listening, before this object graph is replaced. `restore()` picks it up again.

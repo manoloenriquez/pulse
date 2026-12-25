@@ -71,7 +71,7 @@ private struct WatchValues: View {
                     value(rate(at: context.date), "bpm", color: Palette.heart).accessibilityLabel("Heart rate").accessibilityIdentifier("watch.heartRate")
                     if workout.activity.healthDistance != nil {
                         let distance = WatchFormat.distance(workout.distance ?? 0)
-                        value(distance.value, distance.unit)
+                        value(workout.distance == nil ? "–" : distance.value, distance.unit)
                         if let speed = WatchFormat.rate(workout.distance, elapsed, workout.activity) { value(speed.value, speed.unit) }
                     }
                     value(workout.energy.map { $0.formatted(.number.precision(.fractionLength(0))) } ?? "–", "kcal")

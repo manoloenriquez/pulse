@@ -29,6 +29,8 @@ struct WorkoutReviewView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var workout: Workout { draft.workout }
+    /// It ended on the companion while this was open.
+    private var isStored: Bool { workouts.endedElsewhere == draft.id }
 
     var body: some View {
         NavigationStack {
@@ -53,7 +55,11 @@ struct WorkoutReviewView: View {
                     if workout.activity == .strength, !draft.strength.isEmpty, draft.templateID == nil {
                         Toggle("Save exercises as a template", isOn: $savesTemplate).font(.body).tint(Palette.recovery)
                     }
-                    if failed { Text("The workout could not be saved. It is still running, so nothing is lost. Try again.").font(.subheadline).foregroundStyle(Palette.caution) }
+                    if isStored { Text("This workout ended on your Apple Watch and is already saved. Save adds what you enter here.").font(.subheadline).foregroundStyle(Palette.textSecondary) }
+                    if failed {
+                        Text(isStored ? "Your changes could not be saved. The workout itself is safe. Try again."
+                            : "The workout could not be saved. It is still running, so nothing is lost. Try again.").font(.subheadline).foregroundStyle(Palette.caution)
+                    }
                 }
                 .padding(Space.l)
             }
@@ -61,7 +67,7 @@ struct WorkoutReviewView: View {
             .screenBackground()
             .navigationTitle("Review").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Keep going") { dismiss() }.disabled(isSaving).accessibilityIdentifier("finish.back") }
+                ToolbarItem(placement: .cancellationAction) { Button(isStored ? "Close" : "Keep going") { dismiss() }.disabled(isSaving).accessibilityIdentifier("finish.back") }
                 // Far from Save, so neither is hit by mistake.
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Discard", role: .destructive) { asksToDiscard = true }.tint(Palette.caution).disabled(isSaving).accessibilityIdentifier("finish.discard")

@@ -74,7 +74,7 @@ func runFile() -> Data {
 }
 
 func decode(_ data: Data) throws -> [WorkoutImport] {
-    try WorkoutFile.read(data, timeZone: .gmt)
+    try WorkoutFile.read(data, timeZone: .gmt).workouts
 }
 
 struct WorkoutFileFITTests {
@@ -95,7 +95,7 @@ struct WorkoutFileFITTests {
         #expect(item.heartRate.allSatisfy { $0.sourceID == item.source.id && $0.origin == .fileImport })
         #expect(TimeZone(identifier: w.timeZoneIdentifier)?.secondsFromGMT(for: start) == 28_800)
         let manila = try #require(TimeZone(identifier: "Asia/Manila"))
-        #expect(try WorkoutFile.read(runFile(), timeZone: manila).first?.workout.timeZoneIdentifier == manila.identifier)
+        #expect(try WorkoutFile.read(runFile(), timeZone: manila).workouts.first?.workout.timeZoneIdentifier == manila.identifier)
     }
 
     @Test func `big endian arrays developer fields and rolling timestamps survive local redefinition`() throws {

@@ -30,6 +30,7 @@ struct FileRecording {
 
     /// Points are already sorted. FIT sessions can share the underlying storage.
     func save(to reader: WorkoutReader, start: Date, end: Date, points: ArraySlice<FilePoint>) throws(WorkoutFileError) {
+        let (start, end, points) = try plausible(start, end, points)
         guard end > start else { return }
         guard reader.items.count < 20 else { throw .tooLarge }
         let source = DataSource.file(brand)
@@ -83,6 +84,25 @@ struct FileRecording {
         workout.maximumHeartRate = Self.heartRate(maximumHR) ?? heart.lazy.map(\.bpm).max()
         reader.items.append(WorkoutImport(workout: workout, isActivityKnown: sport.known, route: try thin(route),
                                           heartRate: heart, source: source))
+    }
+
+    /// A watch that loses its clock writes single points days away from the rest. Taken at its word, such a file would become
+    /// a workout that swallows every other one of those days.
+    private func plausible(_ start: Date, _ end: Date, _ points: ArraySlice<FilePoint>) throws(WorkoutFileError) -> (Date, Date, ArraySlice<FilePoint>) {
+        let isTooLong = end.timeIntervalSince(start) > WorkoutImport.maximumDuration
+        var main = points.prefix(0), from = points.startIndex
+        for i in points.indices {
+            let next = i + 1
+            guard next == points.endIndex || points[next].time.timeIntervalSince(points[i].time) > 12 * 3600 else { continue }
+            if next - from > main.count { main = points[from..<next] }
+            from = next
+        }
+        // A real break overnight splits a recording into two large parts, which both stay.
+        let isOneRecording = main.count == points.count || Double(main.count) < 0.95 * Double(points.count)
+        if !isTooLong, isOneRecording { return (start, end, points) }
+        guard main.count * 2 > points.count, let first = main.first?.time, let last = main.last?.time else { throw .damaged }
+        guard last.timeIntervalSince(first) <= WorkoutImport.maximumDuration else { throw .tooLarge }
+        return (first, last, main)
     }
 
     private func thin(_ route: [RoutePoint]) throws(WorkoutFileError) -> [RoutePoint] {

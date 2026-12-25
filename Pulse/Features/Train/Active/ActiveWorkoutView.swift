@@ -34,7 +34,8 @@ struct ActiveWorkoutView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .screenBackground()
-        .sheet(item: $review) { draft in
+        .onChange(of: workouts.endedElsewhere) { showEndedElsewhere() }
+        .sheet(item: $review, onDismiss: showEndedElsewhere) { draft in
             WorkoutReviewView(draft: draft, onSaving: { isClosing = $0 }, onSaved: saved, onDiscard: discard)
         }
         .confirmationDialog("Discard this workout?", isPresented: $asksToDiscard, titleVisibility: .visible) {
@@ -138,11 +139,16 @@ struct ActiveWorkoutView: View {
         router.paths[.train] = [.workout(id)]
     }
 
+    /// Ended on the watch. While a review is open, its changes come first.
+    private func showEndedElsewhere() {
+        if let id = workouts.endedElsewhere, review == nil, !isClosing { saved(id) }
+    }
+
     private func discard() {
         isClosing = true
         Task {
             do {
-                try await workouts.discard()
+                try await workouts.discard(review?.id)
                 review = nil
                 dismiss()
             } catch {

@@ -54,7 +54,7 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
 @MainActor @Suite struct ExtremeNumberTests {
     @Test func `odd numbers from a file are shown as nothing instead of ending the app`() {
         let start = Date(timeIntervalSince1970: 1_766_650_000)
-        let workout = Workout(activity: .outdoorRun, start: start, end: start.addingTimeInterval(3600), origin: .imported, distanceMeters: 1e-300)
+        let workout = Workout(activity: .outdoorRun, start: start, end: start.addingTimeInterval(3600), timeZoneIdentifier: "UTC", origin: .imported, sourceID: SourceID("file"), distanceMeters: 1e-300)
         #expect(workout.averageRate == nil)
         let formatter = MetricFormatter()
         for value in [1e300, .infinity, .nan, -1] {
