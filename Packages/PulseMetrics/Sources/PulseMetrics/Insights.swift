@@ -40,19 +40,6 @@ public struct HabitAssociation: Sendable, Hashable, Identifiable {
         guard let effect else { return nil }
         return effect > 0 ? .higher : effect < 0 ? .lower : .unchanged
     }
-    public var sentence: String {
-        switch status {
-        case .notEnoughYet:
-            return "You have \(yesCount) and \(noCount) matching days. You need at least 5 per group and 14 in total."
-        case .inconclusive:
-            return "There is not enough evidence that \(question.shortName) is associated with a change in your \(outcome.name)."
-        case .finding:
-            let timing = question.moment == .morning ? "the same day" : "the following day"
-            let group = median == nil ? "Answering yes to" : "Above-median entries for"
-            let caveat = confounders.isEmpty ? "This does not show cause." : "Other habits also varied together."
-            return "\(group) \(question.shortName) was associated with \(effect ?? 0 > 0 ? "higher" : "lower") \(outcome.name) \(timing). \(caveat)"
-        }
-    }
 }
 
 public enum InsightEngine {

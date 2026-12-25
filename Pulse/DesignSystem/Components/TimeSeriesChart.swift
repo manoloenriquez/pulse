@@ -135,9 +135,19 @@ struct InteractiveTimeSeriesChart: View {
         }
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 5)) { _ in
-                AxisValueLabel().font(.caption2).foregroundStyle(Palette.textSecondary)
+                // A night touches two dates; repeating them under every hour would not fit.
+                if isWithinADay {
+                    AxisValueLabel(format: .dateTime.hour()).font(.caption2).foregroundStyle(Palette.textSecondary)
+                } else {
+                    AxisValueLabel().font(.caption2).foregroundStyle(Palette.textSecondary)
+                }
             }
         }
+    }
+
+    private var isWithinADay: Bool {
+        let shown = domain ?? defaultDomain
+        return shown.upperBound.timeIntervalSince(shown.lowerBound) <= 36 * 3600
     }
 
     private var defaultDomain: ClosedRange<Date> {

@@ -63,10 +63,12 @@ struct HealthView: View {
             VStack(spacing: 0) {
                 ForEach(metrics) { metric in
                     NavigationLink(value: Route.metric(metric, day: chosenDay)) {
-                        MetricSummary(metric: metric, value: summary?.values[metric],
+                        let earlier = summary?.values[metric] == nil && metric.changesSlowly ? history.latest(metric, upTo: day) : nil
+                        MetricSummary(metric: metric, value: summary?.values[metric] ?? earlier?.value,
                                       baseline: summary?.baselines[metric] ?? (metric.isScore ? history.typicalRange(metric, before: day) : nil),
                                       trend: history.trend(metric, endingAt: day),
-                                      unavailableText: day == history.today ? "Nothing yet today" : "Not recorded")
+                                      unavailableText: day == history.today ? "Nothing yet today" : "Not recorded",
+                                      note: earlier.map { "Last recorded \(DateNavigator.title($0.day, today: history.today))" })
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("health.\(metric.rawValue)")
@@ -105,6 +107,9 @@ extension MetricID {
         default: false
         }
     }
+
+    /// Not measured every day, so the last value stays meaningful.
+    var changesSlowly: Bool { self == .bodyMass || self == .vo2Max }
 
     /// What has to be connected for this value to exist.
     var requirement: String {

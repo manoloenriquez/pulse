@@ -9,6 +9,8 @@ struct MetricSummary: View {
     var trend: [Double?] = []
     /// Replaces the value when there is none.
     var unavailableText = "No data"
+    /// Replaces the comparison, for example with the date of an older value.
+    var note: String?
     @Environment(\.metricFormatter) private var formatter
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -41,6 +43,7 @@ struct MetricSummary: View {
 
     private var context: String {
         guard let value else { return unavailableText }
+        if let note { return note }
         guard let baseline else { return "Learning your normal" }
         return BaselineRangeChart.phrase(value: value, lower: baseline.lower, upper: baseline.upper)
     }

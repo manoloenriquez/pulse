@@ -71,6 +71,12 @@ final class HistoryStore {
         DayRange(endingAt: day, count: count).days.map { summaries[$0]?.values[metric] }
     }
 
+    /// The last value up to `day` among the loaded days, for metrics nobody measures daily.
+    func latest(_ metric: MetricID, upTo day: LocalDay) -> (day: LocalDay, value: Double)? {
+        summaries.values.filter { $0.day <= day && $0.values[metric] != nil }.max { $0.day < $1.day }
+            .flatMap { summary in summary.values[metric].map { (summary.day, $0) } }
+    }
+
     func sourceName(_ id: SourceID) -> String { sources[id]?.name ?? sources[id]?.kind.title ?? "Unknown source" }
 
     /// Makes sure `range` is available from `summary(for:)`.

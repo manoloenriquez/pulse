@@ -229,7 +229,12 @@ struct CalendarHeatmap: View {
         }
         .aspectRatio(CGFloat(max(columns.count, 8)) / 7.2, contentMode: .fit)
         .frame(maxHeight: 7 * 25)
-        .accessibilityElement(children: .ignore)
+        // Squares this small cannot be targeted one by one, so VoiceOver gets each recorded day as a button.
+        .accessibilityChildren {
+            ForEach(range.days.filter { values[$0] != nil }, id: \.self) { day in
+                Button("\(day.start(in: .current).formatted(.dateTime.weekday(.wide).day().month(.wide))), \(Int((values[day] ?? 0).rounded()))") { onSelect(day) }
+            }
+        }
         .accessibilityLabel("\(name) calendar")
         .accessibilityValue("\(values.keys.filter(range.contains).count) of \(range.count) days have data")
     }

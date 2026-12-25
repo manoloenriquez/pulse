@@ -40,8 +40,10 @@ struct MetricDetailView: View {
         let summary = history.summary(for: day)
         let value = summary?.values[metric]
         let baseline = summary?.baselines[metric]
+        let earlier = value == nil && metric.changesSlowly ? history.latest(metric, upTo: day) : nil
         DetailScreen(title: metric.title, day: $day) {
-            MetricHeadline(metric: metric, value: value, baseline: baseline, reason: reason, note: metric.presentation.summary)
+            MetricHeadline(metric: metric, value: value ?? earlier?.value, baseline: baseline, reason: reason,
+                           note: (earlier.map { "Last recorded \(DateNavigator.title($0.day, today: history.today)). " } ?? "") + metric.presentation.summary)
             if metric == .hrvMorning, day == history.today, value == nil {
                 PrimaryActionButton("Measure now", symbol: "waveform.path") { router.sheet = .morningHRV }
             }

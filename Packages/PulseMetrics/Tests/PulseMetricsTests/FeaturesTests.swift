@@ -41,7 +41,6 @@ private func answer(_ i: Int, _ id: String, _ value: JournalValue) -> JournalAns
     #expect(tea.yesMean == 78 && tea.noMean == 48 && tea.effect == 30)
     #expect(tea.interval?.contains(30) == true && tea.hedgesG != nil)
     #expect(tea.confounders.map(\.id) == ["coffee"])
-    #expect(tea.sentence.contains("associated with") && tea.sentence.contains("following day"))
     #expect(result.last?.median == 2 && result.last?.direction == .lower)
 }
 
