@@ -11,6 +11,15 @@ with your own usual range, shows how every number came about, and keeps everythi
 > Pulse is for general wellness. It is not a medical device. It is independent and not affiliated with WHOOP,
 > Garmin or Apple. No hardware has been verified yet; see [device compatibility](docs/DEVICE_COMPATIBILITY.md).
 
+<img src="docs/images/today.jpg" width="160" alt="Today with recovery, sleep and strain">
+<img src="docs/images/sleep.jpg" width="160" alt="A night with its stages">
+<img src="docs/images/recovery.jpg" width="160" alt="What shaped the recovery score">
+<img src="docs/images/run.jpg" width="160" alt="A run with its route">
+<img src="docs/images/strength.jpg" width="160" alt="Logging sets">
+<img src="docs/images/trends.jpg" width="160" alt="Trends">
+
+Screens from the demo. The numbers are simulated.
+
 ## Try it
 
 You need a Mac with Xcode 27 or later. The simulator needs no Apple account.

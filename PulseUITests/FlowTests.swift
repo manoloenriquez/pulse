@@ -250,6 +250,11 @@ import XCTest
             let app = XCUIApplication.pulse(demo: true, open: link)
             XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90))
             Thread.sleep(forTimeInterval: 1.5)
+            // Segments of a system picker are lower by design.
+            let segments = Set(app.segmentedControls.buttons.allElementsBoundByIndex.map(\.label))
+            for button in app.scrollViews.firstMatch.buttons.allElementsBoundByIndex where button.isHittable && !segments.contains(button.label) {
+                XCTAssertGreaterThanOrEqual(button.frame.height.rounded(), 44, "\(button.label) is hard to tap in \(link)")
+            }
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait, .elementDetection]) { issue in
                 // The system tab bar and status bar are not ours to change.
                 guard let element = issue.element else { return true }

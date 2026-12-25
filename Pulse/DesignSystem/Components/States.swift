@@ -53,6 +53,23 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
+/// A button that is only text. The frame belongs inside the label: around a button it takes up space without
+/// making anything more tappable.
+struct TextActionStyle: ButtonStyle {
+    var color = Palette.recovery
+    var alignment = Alignment.center
+    var maxWidth: CGFloat?
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isEnabled ? color : Palette.textSecondary)
+            .frame(minWidth: 44, maxWidth: maxWidth, minHeight: 44, alignment: alignment)
+            .contentShape(.rect)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
 /// Shared layout for the four non-content states.
 private struct StateLayout<Actions: View>: View {
     let symbol: String

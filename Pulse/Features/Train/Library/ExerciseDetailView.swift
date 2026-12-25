@@ -104,7 +104,7 @@ struct ExerciseDetailView: View {
                 }
             }
             if history.sessions.count > shownSessions {
-                Button("Show more") { shownSessions += 24 }.font(.subheadline.weight(.medium)).foregroundStyle(Palette.recovery).frame(minHeight: 44).contentShape(.rect)
+                Button("Show more") { shownSessions += 24 }.font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle())
             }
         }
     }

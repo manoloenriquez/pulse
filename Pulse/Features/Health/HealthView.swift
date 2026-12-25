@@ -51,7 +51,7 @@ struct HealthView: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 LiveHeartRatePanel()
-                NavigationLink("Heart rate today", value: Route.metric(.heartRate)).font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                NavigationLink("Heart rate today", value: Route.metric(.heartRate)).font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle())
             }
         }
     }

@@ -160,8 +160,8 @@ private struct DemoBanner: View {
             }
             .font(.footnote.weight(.medium)).foregroundStyle(Palette.textPrimary).lineLimit(1)
             Spacer()
-            Button("Leave") { isLeaving = true }.font(.footnote.weight(.semibold)).frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                .contentShape(.rect).accessibilityLabel("Leave demo")
+            Button("Leave") { isLeaving = true }.font(.footnote.weight(.semibold)).buttonStyle(TextActionStyle(alignment: .trailing))
+                .accessibilityLabel("Leave demo")
         }
         .padding(.horizontal, Space.l)
         .background(Palette.background, ignoresSafeAreaEdges: [])

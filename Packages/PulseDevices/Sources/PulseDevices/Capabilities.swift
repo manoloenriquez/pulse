@@ -32,7 +32,7 @@ public struct CapabilityDetector: Hashable, Sendable {
 /// Recognizes a WHOOP band by its Bluetooth name or manufacturer text.
 ///
 /// Used only to label the device and to pick helpful troubleshooting steps. It never grants a
-/// capability and never changes how PULSE talks to the device.
+/// capability and never changes how Pulse talks to the device.
 public enum DeviceRecognizer {
     public static func kind(name: String?, manufacturer: String?) -> SourceKind {
         [name, manufacturer].contains { $0?.localizedCaseInsensitiveContains("whoop") == true }

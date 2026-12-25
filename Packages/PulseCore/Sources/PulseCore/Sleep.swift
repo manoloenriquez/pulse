@@ -2,7 +2,7 @@ import Foundation
 
 public enum SleepStage: String, Sendable, Codable, CaseIterable, Hashable {
     case inBed, awake, rem, core, deep
-    /// Asleep, stage unknown. The only sleeping value PULSE itself ever assigns.
+    /// Asleep, stage unknown. The only sleeping value Pulse itself ever assigns.
     case asleepUnspecified
 
     public var isAsleep: Bool {

@@ -88,7 +88,7 @@ public struct Baseline: Hashable, Sendable, Codable {
     }
 }
 
-/// Anything PULSE can chart, explain and deep-link to.
+/// Anything Pulse can chart, explain and deep-link to.
 public enum MetricID: String, Sendable, Codable, CaseIterable, Hashable, Identifiable, CodingKeyRepresentable {
     case recovery, strain, sleep, energy, stress
     case heartRate, restingHeartRate, hrvRMSSD, hrvSDNN
@@ -326,7 +326,7 @@ public struct HRVReading: Hashable, Sendable, Codable {
     }
 }
 
-/// Everything PULSE derived for one day. Persisted, charted and exported.
+/// Everything Pulse derived for one day. Persisted, charted and exported.
 public struct DailySummary: Hashable, Sendable, Codable, Identifiable {
     public var day: LocalDay
     public var recovery: Derived<RecoveryScore>

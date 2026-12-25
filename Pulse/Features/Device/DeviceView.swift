@@ -30,7 +30,7 @@ struct DeviceView: View {
                     mode
                     if services?.isDemo == true { DemoSensorPicker() }
                     NavigationLink("Connection details for support") { DiagnosticsView() }
-                        .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                        .font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle(alignment: .leading))
                 }
                 .padding(Space.l).padding(.bottom, Space.xl)
             }
@@ -146,7 +146,7 @@ struct DeviceView: View {
         VStack(alignment: .leading, spacing: Space.s) {
             Text("Your sensor sends heartbeat intervals, so you can also measure HRV while awake.")
                 .font(.subheadline).foregroundStyle(Palette.textSecondary)
-            Button("Measure morning HRV") { showsMorningHRV = true }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
+            Button("Measure morning HRV") { showsMorningHRV = true }.font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle(alignment: .leading))
         }
     }
 
@@ -179,7 +179,7 @@ struct DeviceView: View {
                     ProgressView()
                     Text(live.discovered.isEmpty ? "Searching" : "Still searching").font(.subheadline).foregroundStyle(Palette.textSecondary)
                     Spacer()
-                    Button("Stop") { Task { await live.provider.stopScan() } }.font(.subheadline.weight(.medium)).frame(minWidth: 44, minHeight: 44)
+                    Button("Stop") { Task { await live.provider.stopScan() } }.font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle(alignment: .leading))
                 }
             } else {
                 if current == nil {
@@ -255,7 +255,7 @@ struct DeviceView: View {
             case .scan: Task { await live.provider.startScan() }
             }
         }
-        .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+        .font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle(alignment: .leading))
     }
 
     private var mode: some View {

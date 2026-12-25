@@ -13,7 +13,7 @@ public struct TroubleshootingStep: Hashable, Sendable, Identifiable {
     public let id: String
     public var title: String
     public var detail: String
-    /// Something PULSE can do for the user. Nil when only the user can do it.
+    /// Something Pulse can do for the user. Nil when only the user can do it.
     public var action: Action?
 }
 

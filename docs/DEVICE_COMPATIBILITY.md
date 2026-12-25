@@ -15,22 +15,22 @@ devices, then update the status here.
 
 ## Matrix
 
-| Device | Route into PULSE | Heart rate | R-R intervals | Battery | Stored history | Status |
+| Device | Route into Pulse | Heart rate | R-R intervals | Battery | Stored history | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | WHOOP 5.0, firmware 50.43.2.0 | Bluetooth Heart Rate Service | Yes [1][2] | Yes [1][2] | Unknown over the standard service | No | Reported by others |
 | WHOOP MG, firmware 50.44.1.0 | Bluetooth Heart Rate Service | One report of no packets at all [1] | Same report | Unknown | No | Reported by others |
 | Garmin Forerunner 965, broadcasting | Bluetooth Heart Rate Service | Yes, after turning on Broadcast Heart Rate [4][5] | Probably not. Garmin does not mention it, and users of other models report none [6][7] | Not tested | No | Heart rate documented. R-R not tested |
 | Garmin Forerunner 965, synced | Garmin Connect, then Apple Health | Partly [8] | No source found | No | What Garmin Connect shares | Documented in part |
-| Polar H10 | Bluetooth Heart Rate Service | Yes [9] | Yes [9] | Not tested | Not used by PULSE | Documented |
-| Other chest straps | Bluetooth Heart Rate Service | Expected | Depends on the model. Optional in the standard | Depends on the model | Not used by PULSE | Not tested |
+| Polar H10 | Bluetooth Heart Rate Service | Yes [9] | Yes [9] | Not tested | Not used by Pulse | Documented |
+| Other chest straps | Bluetooth Heart Rate Service | Expected | Depends on the model. Optional in the standard | Depends on the model | Not used by Pulse | Not tested |
 | Apple Watch | Apple Health | Yes | Apple Health stores SDNN, and heartbeat series for some measurements [10] | No | Yes, as saved to Apple Health | Documented |
 
-PULSE never promises a feature because of a device's name. It grants "heartbeat intervals" only after it
+Pulse never promises a feature because of a device's name. It grants "heartbeat intervals" only after it
 has received plausible intervals, and "live heart rate" only after a valid reading.
 
-## How PULSE uses Bluetooth
+## How Pulse uses Bluetooth
 
-PULSE uses three services from the Bluetooth standard, and nothing else:
+Pulse uses three services from the Bluetooth standard, and nothing else:
 
 | Service | Used for |
 | --- | --- |
@@ -52,20 +52,20 @@ What public reports say about bands on firmware 50.43.x:
   without pairing [1][2]. One user logged about 42,000 heart rate notifications over a night of nearly
   13 hours [2].
 - A published packet, `10 51 E5 02 EC 02`, decodes to 81 bpm with intervals of 723.6 and 730.5 ms. It is
-  one of PULSE's parser tests.
+  one of Pulse's parser tests.
 - Nobody has shown whether a new or reset band sends heart rate before the broadcast setting has been
   turned on once in the WHOOP app [1]. WHOOP's help article asks users to turn that setting on [3].
 - One report about firmware 50.44.1.0 on a WHOOP MG describes no heart rate packets during a
   30-second test [1]. **A firmware update could therefore end what works today.**
 
-What this means in PULSE:
+What this means in Pulse:
 
-- PULSE records only while your iPhone is in range and connected. Time out of range is a gap, and is
+- Pulse records only while your iPhone is in range and connected. Time out of range is a gap, and is
   shown as one.
-- Recovery, strain and sleep are PULSE's own calculations. WHOOP's scores are not available.
-- If the band connects but stays silent, PULSE says so and suggests what to check.
+- Recovery, strain and sleep are Pulse's own calculations. WHOOP's scores are not available.
+- If the band connects but stays silent, Pulse says so and suggests what to check.
 
-PULSE does not implement WHOOP's proprietary service, present or request certificates, change firmware or
+Pulse does not implement WHOOP's proprietary service, present or request certificates, change firmware or
 work around restrictions. This is a design decision, not a missing feature. See Decision 8 in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -78,7 +78,7 @@ among the watches that broadcast over Bluetooth [5]. We saw that list only as a 
 page blocks automated reading.
 
 **R-R intervals.** The manual does not mention them. Owners of the Forerunner 745 [6] and 255 [7] reported
-that HRV apps received none. Those threads are old and about other models, so PULSE checks instead of
+that HRV apps received none. Those threads are old and about other models, so Pulse checks instead of
 assuming. Expect heart rate only.
 
 **Everything else, through Apple Health.** In Garmin Connect, allow sharing with Apple Health. According to
@@ -90,12 +90,12 @@ at first. We found no source that says Garmin shares HRV.
 
 The best choice for HRV. The standard makes R-R intervals optional, but straps that measure the heart's
 electrical signal commonly send them. The Polar SDK documents them for the H10 [9]. Some straps accept only
-one Bluetooth connection, so a watch or gym machine can keep PULSE out.
+one Bluetooth connection, so a watch or gym machine can keep Pulse out.
 
 ## Apple Watch
 
-PULSE reads Apple Watch data from Apple Health and does not connect to the watch directly. Apple Health
-delivers HRV as SDNN, while R-R recordings yield RMSSD. These are different measurements, and PULSE never
+Pulse reads Apple Watch data from Apple Health and does not connect to the watch directly. Apple Health
+delivers HRV as SDNN, while R-R recordings yield RMSSD. These are different measurements, and Pulse never
 mixes them in one baseline.
 
 ## Limits set by iOS
@@ -106,13 +106,13 @@ These apply to every Bluetooth sensor. They come from Apple's technical note on 
 | --- | --- |
 | App in the background, phone locked | Yes, as long as the sensor sends |
 | iOS removed the app from memory, or it crashed | Yes |
-| **You force quit PULSE** | **No. Open PULSE again** |
+| **You force quit Pulse** | **No. Open Pulse again** |
 | iPhone restarted | Yes, after you unlock it once |
-| Bluetooth switched off and on in Settings | Not if the app is no longer in memory. Open PULSE again |
+| Bluetooth switched off and on in Settings | Not if the app is no longer in memory. Open Pulse again |
 | Control Center Bluetooth button or Airplane Mode | Same as above on iOS 26 and later |
 
 On iOS 26 and later, Apple exempts apps that set up their accessory with AccessorySetupKit from some of
-these limits. PULSE does not use it.
+these limits. Pulse does not use it.
 
 ## Sources
 

@@ -4,14 +4,14 @@ A checklist for one iPhone, a WHOOP 5.0 and a Garmin Forerunner 965. The simulat
 everything here is unproven until you run it. Allow about an hour for parts 1 to 5. The overnight, battery
 and Apple Health tests need separate sessions.
 
-After each test, open the connection report in PULSE and note its counts. The report contains no names,
+After each test, open the connection report in Pulse and note its counts. The report contains no names,
 identifiers or heart rate values.
 
 ## Before you start
 
-- [ ] Install PULSE on the iPhone and turn off demo mode.
-- [ ] Note the versions: iPhone model ______ iOS ______ PULSE build ______
-- [ ] WHOOP firmware, shown in PULSE after connecting: ______
+- [ ] Install Pulse on the iPhone and turn off demo mode.
+- [ ] Note the versions: iPhone model ______ iOS ______ Pulse build ______
+- [ ] WHOOP firmware, shown in Pulse after connecting: ______
 - [ ] Forerunner 965 software version: ______
 - [ ] Decide what to do about WHOOP updates. The WHOOP app can update the band without asking, and a new
       firmware may behave differently. Write down the version before every test.
@@ -21,7 +21,7 @@ identifiers or heart rate values.
 
 1. Before opening the Devices screen, check that iOS has not asked for Bluetooth permission yet.
 2. Close the WHOOP app. Wear the band.
-3. In PULSE, add a sensor. iOS asks for permission now. Allow it.
+3. In Pulse, add a sensor. iOS asks for permission now. Allow it.
 4. The band should appear within 15 seconds. Connect.
 
 - [ ] 1a. Permission is requested only after you ask to add a sensor.
@@ -44,44 +44,44 @@ offers that, and try again. **Record which of the two worked.** Public reports l
 - [ ] 2c. In the report, "Recording breaks" is low: no more than one per minute at rest. If it is higher,
       note which reason dominates. Many `missingBeats` breaks may mean that the band delivers intervals
       late or in batches, and that the 2.5-second tolerance in `RRAssembler` needs to change.
-- [ ] 2d. Take the band off for one minute, then put it back on. PULSE shows that readings stopped, resumes
+- [ ] 2d. Take the band off for one minute, then put it back on. Pulse shows that readings stopped, resumes
       by itself, and records a gap.
 
 ## 3. Range and interruptions
 
-- [ ] 3a. Leave the iPhone and walk away until PULSE loses the band. Stay away for 5 minutes and return.
+- [ ] 3a. Leave the iPhone and walk away until Pulse loses the band. Stay away for 5 minutes and return.
       It reconnects without a tap. Time until the first reading: ______
 - [ ] 3b. Repeat with the iPhone locked.
-- [ ] 3c. Turn Bluetooth off in Settings, wait one minute, turn it on. PULSE reconnects by itself while it
+- [ ] 3c. Turn Bluetooth off in Settings, wait one minute, turn it on. Pulse reconnects by itself while it
       is still open.
 - [ ] 3d. Turn Airplane Mode on and off. Same expectation.
-- [ ] 3e. Disconnect in PULSE. Wait 5 minutes and walk out of range and back. It must **not** reconnect.
+- [ ] 3e. Disconnect in Pulse. Wait 5 minutes and walk out of range and back. It must **not** reconnect.
 - [ ] 3f. Connect again by hand. The gap is labeled as your own disconnect.
 
 ## 4. The WHOOP app at the same time
 
-- [ ] 4a. With PULSE receiving, open the WHOOP app. Does PULSE keep receiving? ______
-- [ ] 4b. Force quit the WHOOP app. Does PULSE recover, and how quickly? ______
-- [ ] 4c. Start with the WHOOP app already connected, then scan in PULSE. The band should be listed as
+- [ ] 4a. With Pulse receiving, open the WHOOP app. Does Pulse keep receiving? ______
+- [ ] 4b. Force quit the WHOOP app. Does Pulse recover, and how quickly? ______
+- [ ] 4c. Start with the WHOOP app already connected, then scan in Pulse. The band should be listed as
       already connected to this iPhone.
 - [ ] 4d. Check the firmware version again. Did it change? ______
 
 ## 5. App and phone states
 
-Keep the band on, with PULSE receiving at the start of each test.
+Keep the band on, with Pulse receiving at the start of each test.
 
 - [ ] 5a. **Screen locked, 30 minutes.** There is no gap in the heart rate chart.
-- [ ] 5b. **Other apps, 30 minutes.** Use the camera and a game, so that iOS may remove PULSE from memory.
+- [ ] 5b. **Other apps, 30 minutes.** Use the camera and a game, so that iOS may remove Pulse from memory.
       Recording continues, or resumes with a gap labeled as the app not running.
-- [ ] 5c. **Force quit.** Swipe PULSE away and wait 10 minutes. Recording is expected to **stop**. This is
-      an iOS rule. Open PULSE: it reconnects and shows the gap.
+- [ ] 5c. **Force quit.** Swipe Pulse away and wait 10 minutes. Recording is expected to **stop**. This is
+      an iOS rule. Open Pulse: it reconnects and shows the gap.
 - [ ] 5d. **Restart.** Restart the iPhone and leave it locked for 5 minutes. Then unlock it, but do not open
-      PULSE for 10 minutes. Afterwards, open PULSE and note when recording resumed: ______
+      Pulse for 10 minutes. Afterwards, open Pulse and note when recording resumed: ______
 - [ ] 5e. **Low Power Mode, 30 minutes, locked.** There is no gap.
 
 ## 6. Overnight
 
-Do this on at least three nights. Do not force quit PULSE before going to sleep.
+Do this on at least three nights. Do not force quit Pulse before going to sleep.
 
 1. Note the battery of the iPhone and the band at bedtime and on waking.
 2. Keep the iPhone within 3 meters, locked and face down.
@@ -102,18 +102,18 @@ Do this on at least three nights. Do not force quit PULSE before going to sleep.
 
 One night proves little, because iPhone battery use varies. Compare like with like.
 
-1. Pick six nights. Alternate: PULSE connected, PULSE disconnected (use Disconnect in PULSE).
+1. Pick six nights. Alternate: Pulse connected, Pulse disconnected (use Disconnect in Pulse).
 2. Before each night: charge the iPhone to between 80 and 90%, unplug it, restart it, unlock it once, open
-   PULSE, then lock the phone.
+   Pulse, then lock the phone.
 3. Keep Wi-Fi, Focus, Low Power Mode and the phone's position the same on all six nights.
 4. Note the iPhone and band percentages when you lock the phone, and 7 to 9 hours later.
 5. Work out percent per hour for each night. Compare the averages of the two groups.
-6. Also note PULSE's share in Settings, Battery.
+6. Also note Pulse's share in Settings, Battery.
 
-- [ ] 7a. iPhone: extra use with PULSE connected: ______ % per hour. Goal: 1 or less.
-- [ ] 7b. Band: extra use with PULSE connected: ______ % per hour.
+- [ ] 7a. iPhone: extra use with Pulse connected: ______ % per hour. Goal: 1 or less.
+- [ ] 7b. Band: extra use with Pulse connected: ______ % per hour.
 
-| Night | PULSE | iPhone start | iPhone end | Band start | Band end | Hours | iPhone % per hour | Band % per hour |
+| Night | Pulse | iPhone start | iPhone end | Band start | Band end | Hours | iPhone % per hour | Band % per hour |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Connected | | | | | | | |
 | 2 | Off | | | | | | | |
@@ -125,26 +125,26 @@ One night proves little, because iPhone battery use varies. Compare like with li
 ## 8. Forerunner 965 over Bluetooth
 
 1. On the watch: Health & Wellness, Wrist Heart Rate, Broadcast Heart Rate, then START.
-2. Add it as a sensor in PULSE.
+2. Add it as a sensor in Pulse.
 
 - [ ] 8a. The watch appears and connects. Name shown: ______
 - [ ] 8b. Heart rate arrives.
 - [ ] 8c. Are heartbeat intervals received? Expected: probably not. Note yes or no.
-- [ ] 8d. If not, PULSE says that this sensor cannot provide heart rate variability.
+- [ ] 8d. If not, Pulse says that this sensor cannot provide heart rate variability.
 - [ ] 8e. Switch between the band and the watch. Each keeps its own history.
-- [ ] 8f. Stop broadcasting. PULSE shows that it is out of reach and does not show an old heart rate as current.
+- [ ] 8f. Stop broadcasting. Pulse shows that it is out of reach and does not show an old heart rate as current.
 
 ## 9. Garmin through Apple Health
 
-1. In Garmin Connect, allow all categories for Apple Health. In PULSE, allow reading them.
+1. In Garmin Connect, allow all categories for Apple Health. In Pulse, allow reading them.
 2. Record a short activity on the watch. Sync, with Garmin Connect open on screen.
 
 - [ ] 9a. The activity appears in Apple Health. After how long? ______
-- [ ] 9b. It appears in PULSE. After how long, without opening PULSE? ______
-- [ ] 9c. Steps in PULSE match the Health app for the same day, not the sum of iPhone and watch.
+- [ ] 9b. It appears in Pulse. After how long, without opening Pulse? ______
+- [ ] 9c. Steps in Pulse match the Health app for the same day, not the sum of iPhone and watch.
 - [ ] 9d. Which types arrived? Heart rate __ Resting heart rate __ Steps __ Energy __ Distance __
       Sleep __ Sleep stages __ Workouts __ HRV __
-- [ ] 9e. Delete the activity in the Health app. It disappears from PULSE.
+- [ ] 9e. Delete the activity in the Health app. It disappears from Pulse.
 
 ## 10. GPS workout
 
@@ -152,7 +152,7 @@ Walk or run outside for at least 20 minutes, with the band connected and the For
 same activity.
 
 - [ ] 10a. Lock the phone within the first minute. The route has no straight lines across missing parts.
-- [ ] 10b. Distance is within 3% of the watch. PULSE ______ Watch ______
+- [ ] 10b. Distance is within 3% of the watch. Pulse ______ Watch ______
 - [ ] 10c. Heart rate is recorded throughout. Gaps: ______
 - [ ] 10d. Take a call and use another app. The workout continues.
 - [ ] 10e. After you finish, the location indicator disappears.

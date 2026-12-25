@@ -1,7 +1,7 @@
 import PulseCore
 import SwiftUI
 
-/// The signature element of PULSE: today's value as a marker on a scale where the user's normal
+/// The signature element of Pulse: today's value as a marker on a scale where the user's normal
 /// range is drawn as a band. Position carries the meaning; colour only reinforces it.
 struct BaselineRangeChart: View {
     let value: Double

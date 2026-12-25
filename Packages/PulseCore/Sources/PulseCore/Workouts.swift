@@ -75,7 +75,7 @@ public struct Workout: Hashable, Sendable, Codable, Identifiable {
     public var perceivedExertion: Double?
     public var notes: String?
     public var externalID: String?
-    /// UUID of the HealthKit workout PULSE wrote for this record, used to avoid importing it back.
+    /// UUID of the HealthKit workout Pulse wrote for this record, used to avoid importing it back.
     public var exportedHealthKitID: String?
 
     public init(id: UUID = UUID(), activity: ActivityType, title: String? = nil, start: Date, end: Date,

@@ -63,7 +63,7 @@ struct OnboardingView: View {
             }
             .accessibilityElement().accessibilityLabel("Step \(step.rawValue) of \(Step.allCases.count - 1)")
             Spacer()
-            Button("Skip") { next() }.font(.subheadline.weight(.medium)).frame(minWidth: 44, minHeight: 44)
+            Button("Skip") { next() }.font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle())
                 .opacity(step == .ready ? 0 : 1).disabled(step == .ready)
                 .accessibilityIdentifier("onboarding.skip")
         }
@@ -141,7 +141,7 @@ private struct WelcomeStep: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: Space.s) {
                 PrimaryActionButton("Set up Pulse", action: start).accessibilityIdentifier("onboarding.start")
-                Button("Look around with demo data", action: demo).font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                Button("Look around with demo data", action: demo).font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle())
                     .accessibilityIdentifier("onboarding.demo")
             }
             .padding(.horizontal, Space.xl).padding(.vertical, Space.m).background(Palette.background)

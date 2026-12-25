@@ -171,7 +171,7 @@ struct SleepDetailView: View {
                 if naps.isEmpty {
                     Text("None on this day. A nap lowers sleep debt and adds some energy.").font(.subheadline).foregroundStyle(Palette.textSecondary)
                 }
-                Button("Add a nap") { editor = .addNap }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                Button("Add a nap") { editor = .addNap }.font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle())
             }
         }
     }

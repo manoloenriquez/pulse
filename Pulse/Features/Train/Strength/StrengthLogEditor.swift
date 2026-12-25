@@ -167,8 +167,8 @@ struct StrengthLogEditor: View {
                         }
                     }
                 }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(isUsed ? Palette.textSecondary : Palette.recovery)
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing).disabled(isUsed)
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(TextActionStyle(alignment: .trailing)).disabled(isUsed)
                 .accessibilityLabel("Use the suggestion")
             }
             .padding(.bottom, Space.xs)

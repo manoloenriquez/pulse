@@ -334,8 +334,8 @@ private struct ActiveControls: View {
                 HStack {
                     Text("Paused").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.energy)
                     Spacer()
-                    Button("Discard", role: .destructive, action: discard).font(.subheadline.weight(.medium)).foregroundStyle(Palette.caution)
-                        .frame(minHeight: 44).contentShape(.rect).accessibilityIdentifier("active.discard")
+                    Button("Discard", role: .destructive, action: discard).font(.subheadline.weight(.medium))
+                        .buttonStyle(TextActionStyle(color: Palette.caution, alignment: .trailing)).accessibilityIdentifier("active.discard")
                 }
             }
             HStack(spacing: Space.m) {
@@ -411,8 +411,8 @@ private struct RestBar: View {
         return layout {
             Text("Get an alert when rest ends?").font(.footnote).foregroundStyle(Palette.textSecondary).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Space.l) {
-                Button { notifier.decline() } label: { Text("Not now").frame(minHeight: 44) }.foregroundStyle(Palette.textSecondary)
-                Button { Task { await notifier.ask(); workouts.adjustRest(by: 0) } } label: { Text("Turn on").frame(minHeight: 44) }.foregroundStyle(Palette.recovery)
+                Button("Not now") { notifier.decline() }.buttonStyle(TextActionStyle(color: Palette.textSecondary))
+                Button("Turn on") { Task { await notifier.ask(); workouts.adjustRest(by: 0) } }.buttonStyle(TextActionStyle())
             }
         }
         .font(.footnote.weight(.semibold))
@@ -457,11 +457,11 @@ private struct UnfinishedWorkoutView: View {
                 .accessibilityIdentifier("recovery.finish")
             Button("I am still training") { Task { await workouts.continueUnfinished() } }.buttonStyle(SecondaryButtonStyle())
             HStack {
-                Button("Decide later") { dismiss() }.foregroundStyle(Palette.textSecondary)
+                Button("Decide later") { dismiss() }.buttonStyle(TextActionStyle(color: Palette.textSecondary, alignment: .leading))
                 Spacer()
-                Button("Discard", role: .destructive) { asksToDiscard = true }.foregroundStyle(Palette.caution).accessibilityIdentifier("recovery.discard")
+                Button("Discard", role: .destructive) { asksToDiscard = true }.buttonStyle(TextActionStyle(color: Palette.caution, alignment: .trailing)).accessibilityIdentifier("recovery.discard")
             }
-            .font(.body.weight(.medium)).frame(minHeight: 44)
+            .font(.body.weight(.medium))
         }
         .padding(Space.xl)
         .confirmationDialog("Discard this workout?", isPresented: $asksToDiscard, titleVisibility: .visible) {

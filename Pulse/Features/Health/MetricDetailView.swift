@@ -96,7 +96,7 @@ struct RecoveryDetailView: View {
                             }
                             .font(.subheadline).accessibilityElement(children: .combine)
                         }
-                        NavigationLink("See habit insights", value: Route.insights).font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                        NavigationLink("See habit insights", value: Route.insights).font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle())
                     }
                 }
             }

@@ -29,7 +29,7 @@ struct TodayView: View {
                 }
                 ForEach(preferences.todaySections.filter { !preferences.hiddenTodaySections.contains($0) }) { section($0) }
                 Button("Arrange this screen") { router.sheet = .customizeToday }
-                    .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                    .font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle(maxWidth: .infinity))
                     .accessibilityIdentifier("today.customize")
             }
             .padding(.horizontal, Space.l).padding(.top, Space.s).padding(.bottom, Space.section)

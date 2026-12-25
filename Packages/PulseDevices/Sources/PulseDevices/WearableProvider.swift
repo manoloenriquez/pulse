@@ -51,7 +51,7 @@ public struct DiscoveredWearable: Hashable, Sendable, Identifiable {
     public var kind: SourceKind
     /// Signal strength in dBm. Nil for a sensor that is already connected to this iPhone.
     public var signalStrength: Int?
-    /// Another app, or iOS itself, already has this sensor connected. PULSE can use it as well.
+    /// Another app, or iOS itself, already has this sensor connected. Pulse can use it as well.
     public var isConnectedToPhone: Bool
 
     public init(id: UUID, name: String, kind: SourceKind, signalStrength: Int? = nil, isConnectedToPhone: Bool = false) {

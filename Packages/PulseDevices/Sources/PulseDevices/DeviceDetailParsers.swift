@@ -16,7 +16,7 @@ public enum BatteryLevelParser {
     }
 }
 
-/// The Device Information values PULSE reads. The serial number is left out on purpose: nothing needs it.
+/// The Device Information values Pulse reads. The serial number is left out on purpose: nothing needs it.
 public enum DeviceInformationField: String, Hashable, Sendable, Codable, CaseIterable {
     case manufacturer, model, firmwareRevision, hardwareRevision
 }

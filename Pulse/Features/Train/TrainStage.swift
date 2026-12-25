@@ -19,7 +19,8 @@ enum TrainStage {
         guard let session = await made(now: now, database: database, reference: reference) else { return nil }
         // The minutes before the launch, as if the sensor had been worn.
         let peak: Double = session.activity == .strength ? 118 : 156
-        let samples = stride(from: 0, to: now.timeIntervalSince(session.start), by: 5).map { second in
+        let end = min(now, session.lastActivity)
+        let samples = stride(from: 0, to: (end > session.start ? end : now).timeIntervalSince(session.start), by: 5).map { second in
             HeartRateSample(timestamp: session.start.addingTimeInterval(second), bpm: (peak - 70 * exp(-second / 180) + 9 * sin(second / 75)).rounded(),
                             sourceID: SourceID("demo.sensor"), origin: .simulation)
         }

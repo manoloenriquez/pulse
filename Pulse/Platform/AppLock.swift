@@ -146,7 +146,7 @@ private struct AppLockCover: View {
                 Text(message).font(.subheadline).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
             }
             if lock.state.isActive, !lock.isAuthenticating {
-                Button("Unlock", action: lock.authenticate).buttonStyle(PrimaryButtonStyle()).fixedSize()
+                PrimaryActionButton("Unlock", action: lock.authenticate).frame(maxWidth: 240)
             }
         }
         .padding(Space.xl)

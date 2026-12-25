@@ -78,7 +78,7 @@ private struct JournalFillBar: View {
                 Text(store.filled.count == 1 ? "1 question set to no" : "\(store.filled.count) questions set to no").font(.subheadline).foregroundStyle(Palette.textSecondary)
                 Spacer()
                 Button("Undo") { store.undoFill() }
-                    .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+                    .font(.subheadline.weight(.semibold)).buttonStyle(TextActionStyle(alignment: .trailing))
                     .accessibilityIdentifier("journal.undoFill")
             }
         } else if remaining > 0 {

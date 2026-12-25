@@ -69,7 +69,7 @@ struct TrainView: View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionHeader(title: "Recent") {
                 if !overview.recent.isEmpty {
-                    NavigationLink("All workouts", value: Route.workoutHistory).foregroundStyle(Palette.recovery).frame(minHeight: 44).accessibilityIdentifier("train.history")
+                    NavigationLink("All workouts", value: Route.workoutHistory).buttonStyle(TextActionStyle(alignment: .trailing)).accessibilityIdentifier("train.history")
                 }
             }
             if overview.recent.isEmpty {
@@ -93,7 +93,7 @@ struct TrainView: View {
     private func templates(_ overview: TrainOverview) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionHeader(title: "Templates") {
-                Button("New") { sheet = .newTemplate }.foregroundStyle(Palette.recovery).frame(minWidth: 44, minHeight: 44, alignment: .trailing).accessibilityLabel("New template")
+                Button("New") { sheet = .newTemplate }.buttonStyle(TextActionStyle(alignment: .trailing)).accessibilityLabel("New template")
             }
             if overview.templates.isEmpty {
                 Text("Save the exercises you repeat, and start them with one tap.").font(.subheadline).foregroundStyle(Palette.textSecondary)
@@ -262,7 +262,7 @@ private struct MuscleVolumeSection: View {
             }
             if rows.count > 6 {
                 Button(showsAll ? "Show fewer" : "Show all \(rows.count)") { showsAll.toggle() }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.recovery).frame(minHeight: 44).contentShape(.rect)
+                    .font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle())
             }
         }
         .motionAware(value: showsAll)

@@ -2,11 +2,11 @@ import Foundation
 
 public enum DeviceCapability: String, Sendable, Codable, CaseIterable, Hashable {
     case liveHeartRate, heartbeatIntervals, sensorContact, energyExpended, battery, deviceInformation
-    /// Recordings stored on the device. No provider in PULSE can currently claim this.
+    /// Recordings stored on the device. No provider in Pulse can currently claim this.
     case historicalRecordings
 }
 
-/// What a source lets PULSE do. Derived from observed capabilities, never from a model name.
+/// What a source lets Pulse do. Derived from observed capabilities, never from a model name.
 public enum OperatingMode: String, Sendable, Codable, CaseIterable, Hashable {
     case full, live, hybrid, healthKit, manual, demo
 }

@@ -11,7 +11,7 @@ own. This page says what is stored, where, and who can see it.
 | A few rounded numbers for widgets | Small file in the App Group, shared only with Pulse's own widget | Same |
 | Preferences such as appearance and reminder times | `UserDefaults` | App container |
 | Demo data | A separate database file | Same. Never mixed with yours |
-| Exports and backups while you share them | Temporary folder, removed when the share sheet closes | Complete protection |
+| Exports and backups while you share them | Temporary folder, removed when the share sheet closes and again at every launch | Complete protection |
 
 The database cannot use the strictest protection class, because recording has to continue while the iPhone is
 locked. The optional app lock hides the app behind Face ID, Touch ID or the passcode. It protects the screen,
@@ -23,7 +23,7 @@ not the file; the file is protected by iOS.
 - Exports and backups that you share. They are not encrypted.
 - Your own iPhone backups (iCloud or computer) include Pulse, as for any app.
 - Opening a map of a route makes Apple Maps load map images for that area.
-- Workouts you record, to Apple Health, only if you turn that on.
+- Workouts you record, with their energy and distance, to Apple Health, only if you turn that on.
 
 ## Permissions
 

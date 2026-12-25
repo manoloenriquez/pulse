@@ -8,7 +8,7 @@ public struct SourceID: Hashable, Sendable, Codable, RawRepresentable, CustomStr
     public var description: String { rawValue }
 
     public static let manual = SourceID("manual")
-    /// Values PULSE derived itself.
+    /// Values Pulse derived itself.
     public static let derived = SourceID("pulse.derived")
     /// Apple Health totals that HealthKit already merged across devices.
     public static let healthKitMerged = SourceID("healthkit.merged")

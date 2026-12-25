@@ -15,7 +15,7 @@ struct JournalTodaySection: View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionHeader(title: "Journal", subtitle: subtitle) {
                 Button("Open") { open() }
-                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                    .buttonStyle(TextActionStyle(alignment: .trailing))
                     .accessibilityLabel("Open journal")
                     .accessibilityIdentifier("journal.open")
             }
@@ -62,7 +62,7 @@ struct JournalTodaySection: View {
                 store.set(nil, for: question.id, on: day)
                 lastAnswered = nil
             }
-            .font(.footnote.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+            .font(.footnote.weight(.semibold)).buttonStyle(TextActionStyle(alignment: .trailing))
         }
     }
 

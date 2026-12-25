@@ -260,7 +260,7 @@ struct LiveHeartRatePanel: View {
                     Text(live.snapshot.statusText).font(.subheadline).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()
-                Button("Sensor") { router.sheet = .device }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                Button("Sensor") { router.sheet = .device }.font(.subheadline.weight(.medium)).buttonStyle(TextActionStyle())
             }
         }
     }
