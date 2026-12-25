@@ -12,6 +12,7 @@
 		0DF584272C6AA2662DB12ED5 /* AboutViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FB62193A64BD0525541968F /* AboutViews.swift */; };
 		0F855EE9737B056DDCEB9016 /* NotificationScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 374F38B3F064F4D0527CA0D2 /* NotificationScheduler.swift */; };
 		10172D73BBE8D07B93CDE7E3 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D55469E62FB4ACCF0995B29 /* RootView.swift */; };
+		107724D61D2BB61F98D58F5D /* PerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72FFD8C2C0E7D9946F93CB58 /* PerformanceTests.swift */; };
 		18499B99AF84184963376190 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 481C569B7C9AB8DC061667C6 /* PrivacyInfo.xcprivacy */; };
 		1A4A4A0167F1CFBF059951AB /* SnapshotProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D81149F2CD28ECD78AF8A0A /* SnapshotProvider.swift */; };
 		1DBD39A2B80D9FAFD3F391AF /* JournalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C4C003EF7D48F950E5650C0 /* JournalTests.swift */; };
@@ -195,6 +196,7 @@
 		6D1236F901385C152B21BA0F /* ScoreWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreWidgets.swift; sourceTree = "<group>"; };
 		6D39150389751D91786568FD /* MorningHRVView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningHRVView.swift; sourceTree = "<group>"; };
 		6F9FFB530AD667C7FBD5EC8A /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		72FFD8C2C0E7D9946F93CB58 /* PerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTests.swift; sourceTree = "<group>"; };
 		734846129A69F64DC0BFD4F6 /* TrendsData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrendsData.swift; sourceTree = "<group>"; };
 		73EEC3DA83F4B84273D1B2EC /* PreviewData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewData.swift; sourceTree = "<group>"; };
 		7408865A4D19FE42BCB70FFB /* AppServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppServices.swift; sourceTree = "<group>"; };
@@ -470,6 +472,7 @@
 			isa = PBXGroup;
 			children = (
 				3ADA22DAAC7F4FD1323D55FE /* FlowTests.swift */,
+				72FFD8C2C0E7D9946F93CB58 /* PerformanceTests.swift */,
 				35BB6331B550A7A15B645AB8 /* ScreenshotTour.swift */,
 				5661AFD376F2087BD4555309 /* Support.swift */,
 			);
@@ -717,6 +720,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B57A7D4122FDE71E48808EE3 /* FlowTests.swift in Sources */,
+				107724D61D2BB61F98D58F5D /* PerformanceTests.swift in Sources */,
 				507EB78D006012939889578F /* ScreenshotTour.swift in Sources */,
 				B66CFF961838DDED0B759384 /* Support.swift in Sources */,
 			);

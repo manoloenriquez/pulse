@@ -142,6 +142,34 @@ import XCTest
         XCTAssertTrue(leave.waitForNonExistence(timeout: 20))
     }
 
+    func testSettingsAreKept() {
+        var app = firstLaunch()
+        app.buttons["toolbar.settings"].firstMatch.tap()
+        app.buttons["settings.profile"].firstMatch.tap()
+        let name = app.textFields["profile.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Sam")
+        app.reveal(app.buttons["Distance, Kilometers"])
+        app.buttons["Distance, Kilometers"].tap()
+        app.buttons["Miles"].tap()
+        XCTAssertTrue(app.buttons["Distance, Miles"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["settings.profile"].waitForExistence(timeout: 5))
+        capture(app, "settings")
+        app.buttons["Done"].firstMatch.tap()
+        app.terminate()
+
+        app = .pulse()
+        XCTAssertTrue(app.buttons["toolbar.settings"].firstMatch.waitForExistence(timeout: 30))
+        app.buttons["toolbar.settings"].firstMatch.tap()
+        app.buttons["settings.profile"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["profile.name"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["profile.name"].value as? String, "Sam")
+        app.reveal(app.buttons["Distance, Miles"])
+        XCTAssertTrue(app.buttons["Distance, Miles"].exists, "The unit was lost")
+    }
+
     func testAccessibilityAudit() throws {
         for link in ["pulse://tab/today", "pulse://tab/health", "pulse://metric/recovery", "pulse://metric/sleep",
                      "pulse://tab/trends", "pulse://tab/journal"] {

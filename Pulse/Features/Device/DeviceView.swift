@@ -71,7 +71,7 @@ struct DeviceView: View {
             HStack(spacing: Space.m) {
                 if canConnect {
                     PrimaryActionButton("Connect") { Task { await live.provider.connect(to: device.id) } }
-                } else {
+                } else if !isBlocked {
                     Button("Disconnect") { Task { await live.provider.disconnect() } }.buttonStyle(SecondaryButtonStyle())
                 }
                 if services?.isDemo != true {
@@ -85,6 +85,14 @@ struct DeviceView: View {
     private var isBusy: Bool {
         switch snapshot.connection {
         case .connecting, .discoveringServices, .subscribing, .recovering: true
+        default: false
+        }
+    }
+
+    /// Without Bluetooth there is nothing to connect or disconnect. The advice below says what to do.
+    private var isBlocked: Bool {
+        switch snapshot.connection {
+        case .bluetoothOff, .bluetoothUnavailable, .unauthorized: true
         default: false
         }
     }
