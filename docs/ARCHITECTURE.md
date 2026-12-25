@@ -31,7 +31,10 @@ PulseWidgets.appex ── reads a small snapshot file in the App Group, never th
 4. **HealthKit cumulative totals** (steps, energy, distance, exercise time) come from
    `HKStatisticsCollectionQuery` hourly sums, because HealthKit already de-duplicates overlapping
    iPhone/Watch/Garmin samples. Summing raw samples would double count. PULSE's own writes are excluded.
-5. **High-frequency storage.** Heart rate is one row per sample, keyed by `(source, timestamp)`, plus a
+   Because HealthKit reports deletions only as UUIDs, any deletion of a cumulative type re-queries
+   the whole imported window and *replaces* that range, empty hours included.
+5. **High-frequency storage.** Heart rate is one row per sample, unique on `(source, timestamp,
+   external ID or '')`, plus a
    per-minute rollup maintained in the same transaction. R-R intervals are stored as one `Float`
    blob per uninterrupted run (exact for 1/1024 s ticks): ~4 bytes per beat instead of ~40.
 6. **Missing is a value.** Derived results are `Derived<T>`: a value with provenance, or a typed
@@ -65,19 +68,23 @@ public enum StoreDomain { case samples, sleep, workouts, journal, summaries, dev
 Extensions on `PulseDatabase`, all `async throws`:
 
 - Sources/devices: `upsert(source:)`, `sources()`, `upsert(device:)`, `devices()`, `deleteDevice(id:deleteData:)`
-- Heart rate: `insert(heartRate:) -> InsertOutcome` (duplicates by `(source,timestamp)` ignored),
+- Heart rate: `insert(heartRate:) -> InsertOutcome` (duplicates ignored; minute rollups rebuilt on deletion),
   `heartRateMinutes(in:sources:)`, `heartRateBuckets(in:bucket:priority:)` (resolved, for charts),
   `latestHeartRate()`, `deleteSamples(externalIDs:)`
 - R-R: `insert(rr:)`, `rrRuns(in:source:)`, `rrSources(in:)`
-- Quantities: `upsert(quantities:)`, `quantities(kind:in:)`, `resolvedDaily(kind:in:priority:)`
-- Sleep: `upsert(sleep:)`, `sleepSessions(in:)`, `sleepSessions(endingIn:)`, `deleteSleep(id:)`
+- Quantities: `upsert(quantities:)`, `replaceQuantities(kind:source:in:with:)` (half-open range, atomic), `quantities(kind:in:)`, `resolvedDaily(kind:in:priority:)`
+- Sleep: `importSleep(segments:deleting:)` (stores raw segments by external ID, rebuilds affected
+  sessions, never overrides user-edited ones), `upsert(sleep:)`, `sleepIntervals(overlapping:)`, `sleepSessions(in:)`, `sleepSessions(endingIn:)`, `deleteSleep(id:)`
 - Workouts: `save(workout:)`, `workouts(in:)`, `workout(id:)`, `deleteWorkout(id:)`,
   `save(sets:for:)`, `sets(for:)`, `sets(exerciseID:limit:)`, `route(for:)`, `append(route:to:)`
 - Strength: `exercises()`, `save(exercise:)`, `templates()`, `save(template:)`, `deleteTemplate(id:)`
 - Journal: `questions()`, `save(question:)`, `deleteQuestion(id:)`, `answers(for:)`, `answers(in:)`,
   `save(answer:)`, `deleteAnswer(day:questionID:)`
-- Derived: `summaries(in:)`, `summary(for:)`, `save(summaries:)`, `markDirty(days:)`,
-  `dirtyDays()`, `clearDirty(days:)`
+- Derived: `summaries(in:)`, `summary(for:)`, `dirtyDays() -> [DirtyDay]` (day + generation),
+  `commit(summary:generation:) -> Bool` (saves, and clears the dirty mark only if the generation is
+  unchanged), `markDirty(from:)`. Every write of measured data marks its day dirty **in the same
+  transaction**. Because baselines, debt and load look back, the coordinator recomputes from the
+  earliest dirty day forward (bounded at 60 days ahead)
 - Sync: `checkpoint(_ key:) -> Data?`, `setCheckpoint(_:data:)`, `commitImport(_ batch: ImportBatch)`
   (samples + deletions + anchor in one transaction)
 - Gaps: `insert(gap:)`, `gaps(in:)`

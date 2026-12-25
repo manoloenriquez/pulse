@@ -1,0 +1,141 @@
+# XcodeGen spec. Pulse.xcodeproj IS committed so the project opens without XcodeGen.
+# After adding, moving or removing files: `xcodegen generate`, then commit both.
+name: Pulse
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "27.0"
+  createIntermediateGroups: true
+  localPackagesGroup: Packages
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  PulseCore: { path: Packages/PulseCore }
+  PulseMetrics: { path: Packages/PulseMetrics }
+  PulseStore: { path: Packages/PulseStore }
+  PulseDevices: { path: Packages/PulseDevices }
+  PulseServices: { path: Packages/PulseServices }
+targets:
+  Pulse:
+    type: application
+    platform: iOS
+    sources:
+      - path: Pulse
+        excludes: ["Info.plist", "*.entitlements"]
+      - path: Shared
+    dependencies:
+      - package: PulseCore
+      - package: PulseMetrics
+      - package: PulseStore
+      - package: PulseDevices
+      - package: PulseServices
+      - target: PulseWidgets
+    info:
+      path: Pulse/Info.plist
+      properties:
+        CFBundleDisplayName: Pulse
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        PulseAppGroup: "$(PULSE_APP_GROUP)"
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIBackgroundModes: [bluetooth-central, location]
+        NSSupportsLiveActivities: true
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER)"
+            CFBundleURLSchemes: [pulse]
+        NSBluetoothAlwaysUsageDescription: Pulse connects to your heart rate sensor to record heart rate and heartbeat intervals. Recordings stay on this iPhone.
+        NSHealthShareUsageDescription: Pulse reads the health data you select to calculate recovery, sleep and training trends on this iPhone. Nothing is uploaded.
+        NSHealthUpdateUsageDescription: If you turn on export, Pulse saves workouts you record to Apple Health.
+        NSLocationWhenInUseUsageDescription: Pulse uses your location to map the route, distance and pace of outdoor workouts you start.
+        NSFaceIDUsageDescription: Pulse can use Face ID to keep your health data private.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(PULSE_BUNDLE_PREFIX).pulse"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Pulse/Pulse.entitlements
+        # Per target: XcodeGen's iOS preset would otherwise write "1,2".
+        TARGETED_DEVICE_FAMILY: "1"
+  PulseWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes: ["Info.plist", "*.entitlements"]
+      - path: Shared
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Pulse
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        PulseAppGroup: "$(PULSE_APP_GROUP)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(PULSE_BUNDLE_PREFIX).pulse.widgets"
+        CODE_SIGN_ENTITLEMENTS: Widgets/PulseWidgets.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+  PulseTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [PulseTests]
+    dependencies:
+      - target: Pulse
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(PULSE_BUNDLE_PREFIX).pulse.tests"
+        GENERATE_INFOPLIST_FILE: YES
+  PulseUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PulseUITests]
+    dependencies:
+      - target: Pulse
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(PULSE_BUNDLE_PREFIX).pulse.uitests"
+        TEST_TARGET_NAME: Pulse
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+schemes:
+  Pulse:
+    build:
+      targets:
+        Pulse: all
+        PulseTests: [test]
+        PulseUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [PulseTests, PulseUITests]
+    profile:
+      config: Release
+  Pulse Demo:
+    build:
+      targets:
+        Pulse: all
+    run:
+      config: Debug
+      commandLineArguments:
+        "-demo": true

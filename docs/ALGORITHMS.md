@@ -26,7 +26,8 @@ Task Force of ESC/NASPE (1996), *Circulation* 93:1043.
 6. A morning reading is a single 60 s–5 min session (≥ 45 valid pairs), tagged as such and never
    placed on the same baseline as overnight values.
 
-Imported SDNN/RMSSD from Apple Health is used as reported.
+Imported SDNN/RMSSD from Apple Health is used as reported (daily mean per source). Values that are not finite and
+positive are discarded. RMSSD, SDNN and morning RMSSD are three metrics with three baselines.
 
 ## Resting heart rate — `rhr/1`
 
@@ -39,22 +40,23 @@ sleep data no estimate is made; quiet sitting is not resting heart rate.
 Window: previous 60 days, same source. HRV is analysed as ln(RMSSD) (Plews et al. 2013, *Sports Med*
 43:773) and displayed back-transformed. Range = centre ± 1 spread. Minimum 7 values → low confidence,
 14 → medium, 28 → high; below 7 → `calibrating(have, need: 7)`. At least 3 of the values must fall in the last 14 days.
-Spread floors: lnRMSSD 0.05; RHR 1.5 bpm.
+Spread floors: ln RMSSD 0.05; ln SDNN 0.05; RHR 1.5 bpm; TRIMP max(15, 15 % of centre). History for a source comes from
+`DailySummary.sourceValues`, so switching devices uses whatever that device already recorded.
 
 ## Recovery — `recovery/1`
 
 | Input | Weight | z (positive = better) |
 |---|---|---|
-| HRV (RMSSD; SDNN only if no RMSSD exists, on its own baseline) | 0.45 | (ln x − centre)/spread |
+| HRV: first of overnight RMSSD, morning RMSSD, SDNN that has an established baseline of its own | 0.45 | (ln x − centre)/spread |
 | Resting heart rate | 0.20 | −(x − centre)/spread |
 | Sleep sufficiency | 0.20 | (sufficiency − 0.90)/0.10 |
 | Sleep consistency | 0.05 | (consistency − 75)/15 |
-| Yesterday's strain relative to the usual (28-day) | 0.10 | −(trimp − centre)/spread, capped at +0.5 |
+| Yesterday's TRIMP against the 28 days before yesterday (≥ 7 scored) | 0.10 | −(trimp − centre)/spread, capped at +0.5 |
 
-z clamped to ±2.5. Z = Σwz/Σw. Score = 100/(1 + e^(−(0.55 + 1.15·Z))) — a day exactly at baseline
-scores 63. Requires HRV **or** RHR with an established baseline; otherwise unavailable with the reason.
-Bands: < 40 low, 40–66 moderate, ≥ 67 high. Contribution points are the logistic displacement
-apportioned by w·z, so neutral (63) + Σpoints = score. Confidence = min(baseline confidence, high if ≥ 80 % of weight present,
+z clamped to ±2.5. Z = Σwz/Σw. Score = f(Z) = 100/(1 + e^(−(0.55 + 1.15·Z))) — a day exactly at baseline
+scores f(0) ≈ 63.4. Requires HRV **or** RHR with an established baseline; otherwise unavailable with the reason.
+Bands: < 40 low, 40–66 moderate, ≥ 67 high. Contribution points for input i are
+(wᵢzᵢ/Σw)·(f(Z) − f(0))/Z, with f′(0) in place of the quotient when |Z| < 1e−6; f(0) + Σpoints = score exactly. Round only for display. Confidence = min(baseline confidence, high if ≥ 80 % of weight present,
 medium ≥ 55 %, else low).
 
 ## Strain — `strain/1`
@@ -78,10 +80,12 @@ The acute:chronic ratio is not used to predict injury (Impellizzeri et al. 2020)
 
 ## Sleep — `sleep/1`
 
-Need = goal + min(60, debt/7) + min(30, strain_yesterday·0.3) minutes. Debt = Σ over 14 days of max(0, goal − asleep −
-naps)·0.9^age, with nights lacking data skipped and reported. Efficiency only when time in bed is known.
-Consistency = 100·e^(−SD/60) where SD is the mean of the circular SDs (minutes) of local bedtime and wake time over the last 14
-nights (≥ 5). Score = 100·(0.70·sufficiency + 0.15·consistency + 0.15·efficiency), renormalised for missing parts.
+Need = goal + min(60, debt₍D−1₎/7) + min(30, 0.3·strain score₍D−1₎) minutes; it depends only on earlier days, so a poor
+night never raises its own target. Sufficiency = min(1, main sleep/need) and is fixed at waking. Closing debt₍D₎ = Σ over 14 days of max(0, goal − asleep −
+naps)·0.9^age including D, with nights lacking data skipped and reported. Efficiency only when time in bed is known.
+Consistency = 100·e^(−SD/60) where SD is the mean of the circular SDs (minutes) of bedtime and wake time, on the clock where each happened, over the last 14
+nights (≥ 5). Score = 100·(0.70·sufficiency + 0.15·consistency/100 + 0.15·efficiency), all as fractions, renormalised for missing parts, clamped 0–100.
+In-bed-only imports have no known sleep duration and give no score. Naps are reported (`napMinutes`) even when main sleep is missing.
 Stages are shown only when a source supplied them.
 
 ## Stress — `stress/1`
@@ -92,7 +96,7 @@ Level = 100·clamp((HR − rest − 5)/(35))·0.6 + 0.4·100·clamp(1 − RMSSD/
 
 ## Energy — `energy/1`
 
-Start = 0.5·recovery + 0.35·100·sufficiency + 0.15·yesterday's closing level (renormalised). Drain: 2.5/h awake baseline + 0.45 per TRIMP.
+Start = 0.5·recovery + 0.35·100·sufficiency + 0.15·yesterday's closing level (renormalised). Later naps recharge but never change the start. Drain: 2.5/h awake baseline + 0.45 per TRIMP.
 Recharge: naps 12/h. Needs sleep or recovery. Displayed to the nearest 5.
 
 ## Habit associations — `insight/1`

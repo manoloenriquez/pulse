@@ -1,7 +1,7 @@
 import Foundation
 
 /// Stable identity of a data source. The same physical source keeps its ID across launches.
-public struct SourceID: Hashable, Sendable, Codable, RawRepresentable, CustomStringConvertible {
+public struct SourceID: Hashable, Sendable, Codable, RawRepresentable, CustomStringConvertible, CodingKeyRepresentable {
     public let rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
     public init(_ rawValue: String) { self.rawValue = rawValue }

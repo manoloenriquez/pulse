@@ -96,6 +96,14 @@ struct ModelTests {
         #expect(session.asleepDuration == 7.5 * 3600)
         #expect(!session.hasStages)
     }
+
+    @Test func `time in bed alone is not sleep`() {
+        let start = date("2026-05-10T15:00:00Z")
+        let session = SleepSession(start: start, end: start + 8 * 3600, origin: .imported, sourceID: "hk",
+                                   timeZoneIdentifier: "Asia/Manila",
+                                   stages: [.init(stage: .inBed, start: start, end: start + 8 * 3600)], hasInBedTimes: true)
+        #expect(session.asleepDuration == nil)
+    }
 }
 
 extension SourceID: ExpressibleByStringLiteral {

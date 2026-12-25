@@ -92,9 +92,11 @@ public struct Baseline: Hashable, Sendable, Codable {
 public enum MetricID: String, Sendable, Codable, CaseIterable, Hashable, Identifiable, CodingKeyRepresentable {
     case recovery, strain, sleep, energy, stress
     case heartRate, restingHeartRate, hrvRMSSD, hrvSDNN
+    /// RMSSD from a short waking session. Never shares a baseline with overnight `hrvRMSSD`.
+    case hrvMorning
     case respiratoryRate, oxygenSaturation, wristTemperature
     case steps, activeEnergy, vo2Max, bodyMass
-    case sleepDebt, sleepEfficiency, sleepConsistency, trainingLoad, strengthVolume, workoutMinutes
+    case sleepDebt, sleepEfficiency, sleepConsistency, napMinutes, trainingLoad, strengthVolume, workoutMinutes
 
     public var id: String { rawValue }
 }
@@ -205,6 +207,7 @@ public struct SleepSummary: Hashable, Sendable, Codable {
     public var napMinutes: Double
     /// `nil` unless the source reported time in bed.
     public var inBedMinutes: Double?
+    /// 0…1
     public var efficiency: Double?
     public var awakeMinutes: Double?
     /// Present only when a capable source supplied stages.
@@ -212,9 +215,13 @@ public struct SleepSummary: Hashable, Sendable, Codable {
     public var bedtime: Date
     public var wakeTime: Date
     public var needMinutes: Double
-    /// `asleep + naps` as a share of need, capped at 1.
+    /// Main sleep as a share of need, capped at 1. Fixed at waking: later naps never change it.
     public var sufficiency: Double
-    /// Rolling shortfall in minutes.
+    /// Local clock times in the zone where they happened, minutes after midnight, so that
+    /// regularity stays correct after travel.
+    public var bedtimeLocalMinutes: Double
+    public var wakeLocalMinutes: Double
+    /// Rolling shortfall in minutes at the end of this day, after naps.
     public var debtMinutes: Double
     /// 0…100; `nil` until enough nights exist.
     public var consistency: Double?
@@ -225,7 +232,8 @@ public struct SleepSummary: Hashable, Sendable, Codable {
 
     public init(asleepMinutes: Double, napMinutes: Double, inBedMinutes: Double?, efficiency: Double?,
                 awakeMinutes: Double?, stageMinutes: [String: Double]?, bedtime: Date, wakeTime: Date,
-                needMinutes: Double, sufficiency: Double, debtMinutes: Double, consistency: Double?, score: Double,
+                needMinutes: Double, sufficiency: Double, bedtimeLocalMinutes: Double,
+                wakeLocalMinutes: Double, debtMinutes: Double, consistency: Double?, score: Double,
                 origin: SleepOrigin, sessionIDs: [UUID]) {
         self.asleepMinutes = asleepMinutes
         self.napMinutes = napMinutes
@@ -237,6 +245,8 @@ public struct SleepSummary: Hashable, Sendable, Codable {
         self.wakeTime = wakeTime
         self.needMinutes = needMinutes
         self.sufficiency = sufficiency
+        self.bedtimeLocalMinutes = bedtimeLocalMinutes
+        self.wakeLocalMinutes = wakeLocalMinutes
         self.debtMinutes = debtMinutes
         self.consistency = consistency
         self.score = score
@@ -327,6 +337,9 @@ public struct DailySummary: Hashable, Sendable, Codable, Identifiable {
     /// A metric without data that day has no entry.
     public var values: [MetricID: Double]
     public var valueSources: [MetricID: SourceID]
+    /// HRV and resting heart rate from every source that measured them, so that a baseline can follow
+    /// whichever source is chosen on a later day.
+    public var sourceValues: [MetricID: [SourceID: Double]]
     public var baselines: [MetricID: Baseline]
     public var computedAt: Date
 
@@ -334,7 +347,8 @@ public struct DailySummary: Hashable, Sendable, Codable, Identifiable {
                 strain: Derived<StrainScore> = .unavailable(.noData), load: Derived<TrainingLoad> = .unavailable(.noData),
                 sleep: Derived<SleepSummary> = .unavailable(.noData), energy: Derived<EnergyEstimate> = .unavailable(.noData),
                 stress: Derived<StressEstimate> = .unavailable(.noData), values: [MetricID: Double] = [:],
-                valueSources: [MetricID: SourceID] = [:], baselines: [MetricID: Baseline] = [:],
+                valueSources: [MetricID: SourceID] = [:],
+                sourceValues: [MetricID: [SourceID: Double]] = [:], baselines: [MetricID: Baseline] = [:],
                 computedAt: Date = Date()) {
         self.day = day
         self.recovery = recovery
@@ -345,6 +359,7 @@ public struct DailySummary: Hashable, Sendable, Codable, Identifiable {
         self.stress = stress
         self.values = values
         self.valueSources = valueSources
+        self.sourceValues = sourceValues
         self.baselines = baselines
         self.computedAt = computedAt
     }

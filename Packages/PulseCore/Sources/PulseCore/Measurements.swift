@@ -67,6 +67,11 @@ public enum SampleQuality: Int, Sendable, Codable, Hashable {
     case suspect = 2
 }
 
+/// The circumstances of a reading. HRV taken in different contexts is not comparable.
+public enum MeasurementContext: String, Sendable, Codable, Hashable {
+    case unspecified, overnight, morning
+}
+
 public enum CaptureOrigin: String, Sendable, Codable, Hashable {
     case liveBluetooth, healthKitImport, manualEntry, simulation, derived, fileImport
 }
@@ -142,11 +147,13 @@ public struct QuantitySample: Hashable, Sendable, Codable, Identifiable {
     public var sourceID: SourceID
     public var quality: SampleQuality
     public var origin: CaptureOrigin
+    public var context: MeasurementContext
     /// Unique per source; re-importing the same ID replaces the sample.
     public var externalID: String?
 
     public init(id: UUID = UUID(), kind: QuantityKind, start: Date, end: Date? = nil, value: Double,
-                sourceID: SourceID, quality: SampleQuality = .good, origin: CaptureOrigin, externalID: String? = nil) {
+                sourceID: SourceID, quality: SampleQuality = .good, origin: CaptureOrigin,
+                context: MeasurementContext = .unspecified, externalID: String? = nil) {
         self.id = id
         self.kind = kind
         self.start = start
@@ -155,6 +162,7 @@ public struct QuantitySample: Hashable, Sendable, Codable, Identifiable {
         self.sourceID = sourceID
         self.quality = quality
         self.origin = origin
+        self.context = context
         self.externalID = externalID
     }
 }

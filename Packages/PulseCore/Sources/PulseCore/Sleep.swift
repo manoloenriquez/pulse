@@ -37,6 +37,27 @@ public enum SleepOrigin: String, Sendable, Codable, Hashable {
     case manual
 }
 
+/// One imported sleep sample exactly as its source wrote it. Sessions are rebuilt from these, so a
+/// deletion or correction of a single stage is always reflected.
+public struct SleepSegment: Hashable, Sendable, Codable {
+    public var externalID: String
+    public var stage: SleepStage
+    public var start: Date
+    public var end: Date
+    public var sourceID: SourceID
+    public var timeZoneIdentifier: String
+
+    public init(externalID: String, stage: SleepStage, start: Date, end: Date, sourceID: SourceID,
+                timeZoneIdentifier: String) {
+        self.externalID = externalID
+        self.stage = stage
+        self.start = start
+        self.end = end
+        self.sourceID = sourceID
+        self.timeZoneIdentifier = timeZoneIdentifier
+    }
+}
+
 public struct SleepSession: Hashable, Sendable, Codable, Identifiable {
     public let id: UUID
     /// Time in bed when the source reports it, otherwise first sleep onset to final waking.
@@ -52,7 +73,7 @@ public struct SleepSession: Hashable, Sendable, Codable, Identifiable {
     public var hasInBedTimes: Bool
     /// Minutes the user reported lying awake (manual entries only).
     public var reportedAwakeMinutes: Double?
-    /// User edits win over later re-imports of the same `externalID`.
+    /// A user-edited session replaces every imported session it overlaps, including later re-imports.
     public var isUserEdited: Bool
     public var externalID: String?
 
@@ -77,8 +98,10 @@ public struct SleepSession: Hashable, Sendable, Codable, Identifiable {
     public var interval: DateInterval { DateInterval(start: start, end: max(start, end)) }
     public var hasStages: Bool { stages.contains { $0.stage.isStaged } }
 
-    public var asleepDuration: TimeInterval {
+    /// `nil` when the source recorded only time in bed: being in bed is not evidence of sleep.
+    public var asleepDuration: TimeInterval? {
         guard stages.contains(where: { $0.stage.isAsleep }) else {
+            guard origin == .manual else { return nil }
             return max(0, interval.duration - (reportedAwakeMinutes ?? 0) * 60)
         }
         return stages.filter(\.stage.isAsleep).reduce(0) { $0 + $1.duration }
