@@ -2,7 +2,7 @@ import Charts
 import PulseCore
 import SwiftUI
 
-struct ChartPoint: Identifiable, Hashable {
+nonisolated struct ChartPoint: Identifiable, Hashable {
     var date: Date
     var value: Double
     /// Spread within the bucket, drawn as a soft band when present.

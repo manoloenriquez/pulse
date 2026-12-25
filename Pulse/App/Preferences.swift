@@ -16,7 +16,7 @@ enum Appearance: String, CaseIterable, Codable {
 
 /// Sections of the Today screen that can be reordered and hidden. The scores themselves always stay.
 enum TodaySection: String, CaseIterable, Codable, Identifiable {
-    case recommendation, contributors, vitals, timeline, training, journal, tonight
+    case recommendation, tonight, contributors, vitals, timeline, training, journal
     var id: String { rawValue }
     var title: String {
         switch self {

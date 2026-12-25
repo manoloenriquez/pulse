@@ -35,7 +35,7 @@ struct MetricRing<Center: View>: View {
             center
         }
         .padding(lineWidth / 2 + 6)
-        .aspectRatio(1, contentMode: .fit)
+        .modifier(OpenArcCrop(sweep: sweep))
         .onAppear { update(animated: true) }
         .onChange(of: value) { update(animated: true) }
         .accessibilityElement(children: .combine)
@@ -47,6 +47,27 @@ struct MetricRing<Center: View>: View {
 
     private func update(animated: Bool) {
         withAnimation(animated && !reduceMotion ? .spring(response: 0.7, dampingFraction: 1) : nil) { shown = fraction }
+    }
+}
+
+/// Lays the gauge out as a square but reports only the height the open arc uses, so what follows sits close to it.
+private struct OpenArcCrop: ViewModifier {
+    let sweep: Double
+    func body(content: Content) -> some View { CropLayout(sweep: sweep) { content } }
+
+    private struct CropLayout: Layout {
+        let sweep: Double
+        /// The arc ends this far below the centre, as a share of the radius.
+        private var visible: CGFloat { 0.5 + 0.5 * max(0.35, cos((1 - sweep) * .pi)) }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let side = min(proposal.width ?? 200, (proposal.height ?? .infinity) / visible)
+            return CGSize(width: side, height: side * visible)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: .init(width: bounds.width, height: bounds.width))
+        }
     }
 }
 
