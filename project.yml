@@ -173,7 +173,29 @@ targets:
         TEST_TARGET_NAME: Pulse
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+  PulseWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources: [PulseWatchUITests]
+    dependencies:
+      - target: PulseWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(PULSE_BUNDLE_PREFIX).pulse.watchkitapp.uitests"
+        TEST_TARGET_NAME: PulseWatch
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
 schemes:
+  Pulse Watch:
+    build:
+      targets:
+        PulseWatch: all
+        PulseWatchUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [PulseWatchUITests]
   Pulse:
     build:
       targets:

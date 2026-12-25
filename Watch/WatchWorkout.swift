@@ -92,7 +92,7 @@ final class WatchWorkout {
     }
 
     private func requestAccess() async throws {
-        let distances = Set(ActivityType.allCases.compactMap(\.healthDistance)).map { HKQuantityType($0) }
+        let distances = Set(ActivityType.allCases.filter(\.runsOnWatch).compactMap(\.healthDistance)).map { HKQuantityType($0) }
         let measured = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)] + distances
         try await store.requestAuthorization(toShare: Set([.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.activeEnergyBurned)] + distances),
                                              read: Set(measured))

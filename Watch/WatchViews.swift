@@ -63,7 +63,8 @@ private struct WatchValues: View {
         TimelineView(.periodic(from: .now, by: isDimmed ? 10 : 1)) { context in
             let elapsed = workout.elapsed(at: context.date)
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(workout.activity.title).font(.footnote).foregroundStyle(Palette.textSecondary)
                     Text(WatchFormat.time(elapsed)).font(.system(.largeTitle, design: .rounded).monospacedDigit())
                         .foregroundStyle(workout.isPaused ? Palette.textSecondary : Palette.energy)
                         .accessibilityIdentifier("watch.time")
@@ -76,9 +77,8 @@ private struct WatchValues: View {
                     value(workout.energy.map { $0.formatted(.number.precision(.fractionLength(0))) } ?? "–", "kcal")
                     if workout.isPaused { Text("Paused").font(.footnote).foregroundStyle(Palette.textSecondary) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
             }
-            .navigationTitle(workout.activity.title)
         }
     }
 
@@ -113,7 +113,7 @@ private struct WatchControls: View {
                 .accessibilityIdentifier("watch.pause")
                 Button("End and save", systemImage: "checkmark") { workout.end() }.tint(Palette.recovery).accessibilityIdentifier("watch.end")
                 // The iPhone keeps the record, so only the iPhone can throw it away.
-                if !workout.isJoined { Button("Discard", systemImage: "trash", role: .destructive) { confirmsDiscard = true } }
+                if !workout.isJoined { Button("Discard", systemImage: "trash", role: .destructive) { confirmsDiscard = true }.tint(Palette.heart) }
             }
         }
         .confirmationDialog("Discard this workout?", isPresented: $confirmsDiscard) {
@@ -140,7 +140,7 @@ struct WatchSummaryView: View {
                 Text(note).font(.footnote).foregroundStyle(summary.isSaved ? Palette.textSecondary : Palette.caution).padding(.top, 4)
                 Button("Done") { workout.close() }.padding(.top, 4).accessibilityIdentifier("watch.done")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
         }
     }
 
@@ -164,7 +164,7 @@ enum WatchFormat {
     private static var isMetric: Bool { Locale.current.measurementSystem == .metric }
 
     static func time(_ seconds: TimeInterval) -> String {
-        Duration.seconds(max(0, seconds.rounded(.down))).formatted(.time(pattern: seconds >= 3_600 ? .hourMinuteSecond : .minuteSecond(padMinuteToLength: 2)))
+        Duration.seconds(max(0, seconds.rounded(.down))).formatted(.time(pattern: seconds >= 3_600 ? .hourMinuteSecond : .minuteSecond))
     }
 
     static func distance(_ meters: Double) -> (value: String, unit: String) {
