@@ -17,7 +17,7 @@ What stands between a TestFlight build and a release. App Store Connect app `685
 
 - [x] Links to the privacy policy (guideline 5.1.1) and to support in Settings, About. They point at `docs/PRIVACY.md` and
       `docs/SUPPORT.md` on `main`. The addresses are in `ProjectLink`; change them there if the pages move.
-- [ ] Store version `1.0` and app version `1.0.0` must read the same. Rename the store version.
+- [x] Store version and app version both read `1.0.0`.
 - [x] Says what it is not: no diagnosis, no medical advice, consumer sensors (guideline 1.4.1).
 - [ ] Link the studies behind the scores inside the app. The formulas are explained there, but the sources are only in the project
       documentation. Guideline 1.4.1 asks for the method behind health measurements.
@@ -45,7 +45,10 @@ Skiing needs a real day on a slope. Until then the release notes should not prai
 
 ## 4. Forms in App Store Connect
 
-| Field | Proposed answer |
+Entered on 25 December 2026: listing text from part 5, categories, both addresses, copyright, review contact, reviewer notes without
+the video, release by hand. Open: price, countries, content rights, privacy label, medical device status, age rating, build, screenshots.
+
+| Field | Answer |
 | --- | --- |
 | Category | Health & Fitness. Second category: Sports |
 | Price | Free, no purchases |
@@ -56,7 +59,7 @@ Skiing needs a real day on a slope. Until then the release notes should not prai
 | Privacy label | **Data Not Collected.** Data that stays on the device does not count as collected |
 | Regulated medical device | **No.** Required for Health & Fitness apps in the EEA, the UK and the US |
 | Age rating | Health or wellness topics: yes. Medical or treatment information: none. Everything else: none |
-| Review contact | **Owner.** Name, phone number and email. Only Apple sees them |
+| Review contact | Entered. Only Apple sees it, so it does not belong in this file |
 
 ## 5. Listing, draft
 
