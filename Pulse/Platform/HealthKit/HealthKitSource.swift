@@ -1,0 +1,155 @@
+import Foundation
+import HealthKit
+import PulseCore
+import PulseServices
+
+nonisolated struct HealthKitSource: HealthDataSource {
+    let store = HKHealthStore()
+    let bundleID = HKSource.default().bundleIdentifier
+    let types = HealthRecordType.all.filter { $0.sampleType != nil }
+
+    func requestAuthorization() async throws {
+        let route = HKSeriesType.workoutRoute()
+        var read = Set<HKObjectType>(types.compactMap(\.sampleType))
+        read.formUnion([route, HKQuantityType(.distanceCycling), HKQuantityType(.distanceSwimming),
+                        HKQuantityType(.distanceRowing)])
+        try await store.requestAuthorization(toShare: [.workoutType(), route, HKQuantityType(.activeEnergyBurned)],
+                                             read: read)
+    }
+
+    func page(for type: HealthRecordType, since: Date, anchor: Data?, limit: Int) async throws -> HealthPage {
+        guard let sampleType = type.sampleType else { throw HealthSyncError.invalidPage }
+        let previous = try anchor.map { data in
+            guard let value = try NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
+            else { throw HealthSyncError.invalidPage }
+            return value
+        }
+        let predicate = HKQuery.predicateForSamples(withStart: since, end: nil)
+        let query = HKAnchoredObjectQueryDescriptor(predicates: [.sample(type: sampleType, predicate: predicate)],
+                                                    anchor: previous, limit: limit)
+        do {
+            let result = try await query.result(for: store)
+            var records: [HealthRecord] = []
+            for sample in result.addedSamples {
+                try Task.checkCancellation()
+                let revision = sample.sourceRevision
+                guard revision.source.bundleIdentifier != bundleID else { continue }
+                let source = HealthSource(bundle: revision.source.bundleIdentifier, name: revision.source.name,
+                                          product: revision.productType)
+                let value = try await value(of: sample, for: type)
+                records.append(HealthRecord(id: sample.uuid, start: sample.startDate, end: sample.endDate, source: source,
+                                            timeZoneIdentifier: sample.metadata?[HKMetadataKeyTimeZone] as? String,
+                                            value: value))
+            }
+            let data = try NSKeyedArchiver.archivedData(withRootObject: result.newAnchor, requiringSecureCoding: true)
+            return HealthPage(records: records, deleted: result.deletedObjects.map(\.uuid), anchor: data,
+                              hasMore: result.addedSamples.count + result.deletedObjects.count >= limit)
+        } catch HKError.errorDatabaseInaccessible { throw HealthSyncError.locked }
+    }
+
+    private func value(of sample: HKSample, for type: HealthRecordType) async throws -> HealthRecord.Value {
+        switch (type, sample) {
+        case (.quantity(.mindfulMinutes), _):
+            return .quantity(sample.endDate.timeIntervalSince(sample.startDate) / 60)
+        case (.quantity(let kind), let sample as HKQuantitySample):
+            return .quantity(sample.quantity.doubleValue(for: kind.unit.healthUnit))
+        case (.sleep, let sample as HKCategorySample):
+            switch HKCategoryValueSleepAnalysis(rawValue: sample.value) {
+            case .inBed: return .sleep(.inBed)
+            case .awake: return .sleep(.awake)
+            case .asleepCore: return .sleep(.core)
+            case .asleepDeep: return .sleep(.deep)
+            case .asleepREM: return .sleep(.rem)
+            case .asleepUnspecified: return .sleep(.asleepUnspecified)
+            default: throw HealthSyncError.invalidPage
+            }
+        case (.heartbeatSeries, let sample as HKHeartbeatSeriesSample):
+            var beats: [Heartbeat] = []
+            for try await beat in HKHeartbeatSeriesQueryDescriptor(sample).results(for: store) {
+                beats.append(Heartbeat(offset: beat.timeIntervalSinceStart, precededByGap: beat.precededByGap))
+            }
+            return .beats(beats)
+        case (.workout, let workout as HKWorkout):
+            return .workout(HealthWorkout(workout))
+        default: throw HealthSyncError.invalidPage
+        }
+    }
+
+    func hourlySums(for kind: QuantityKind, in interval: DateInterval) async throws -> [Date: Double] {
+        guard let type = HealthRecordType.quantity(kind).sampleType as? HKQuantityType
+        else { throw HealthSyncError.invalidPage }
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForSamples(withStart: interval.start, end: interval.end),
+            NSCompoundPredicate(notPredicateWithSubpredicate: HKQuery.predicateForObjects(from: HKSource.default())),
+        ])
+        // Split a fractional final hour at the actual local day boundary. A predicate alone
+        // would still include the rest of a sample straddling midnight.
+        let remainder = interval.duration.truncatingRemainder(dividingBy: 3600)
+        let end = interval.end.addingTimeInterval(-remainder)
+        var sums: [Date: Double] = [:]
+        for (start, stop, seconds) in [(interval.start, end, 3600), (end, interval.end, Int(remainder))] where start < stop {
+            guard seconds > 0 else { break }
+            let query = HKStatisticsCollectionQueryDescriptor(
+                predicate: .quantitySample(type: type, predicate: predicate), options: .cumulativeSum,
+                anchorDate: start, intervalComponents: DateComponents(second: seconds))
+            do {
+                let collection = try await query.result(for: store)
+                for stat in collection.statistics() where stat.startDate >= start && stat.startDate < stop {
+                    sums[stat.startDate] = stat.sumQuantity()?.doubleValue(for: kind.unit.healthUnit)
+                }
+            } catch HKError.errorNoData {
+                continue
+            } catch HKError.errorDatabaseInaccessible { throw HealthSyncError.locked }
+        }
+        return sums
+    }
+}
+
+nonisolated extension HealthRecordType {
+    var sampleType: HKSampleType? {
+        switch self {
+        case .workout: return .workoutType()
+        case .sleep: return HKCategoryType(.sleepAnalysis)
+        case .heartbeatSeries: return HKSeriesType.heartbeat()
+        case .quantity(let kind):
+            switch kind {
+            case .heartRate: return HKQuantityType(.heartRate)
+            case .restingHeartRate: return HKQuantityType(.restingHeartRate)
+            case .hrvRMSSD:
+                if #available(iOS 27, *) { return HKQuantityType(.heartRateVariabilityRMSSD) }
+                return nil
+            case .hrvSDNN: return HKQuantityType(.heartRateVariabilitySDNN)
+            case .respiratoryRate: return HKQuantityType(.respiratoryRate)
+            case .oxygenSaturation: return HKQuantityType(.oxygenSaturation)
+            case .wristTemperature: return HKQuantityType(.appleSleepingWristTemperature)
+            case .steps: return HKQuantityType(.stepCount)
+            case .activeEnergy: return HKQuantityType(.activeEnergyBurned)
+            case .basalEnergy: return HKQuantityType(.basalEnergyBurned)
+            case .distanceWalkingRunning: return HKQuantityType(.distanceWalkingRunning)
+            case .exerciseMinutes: return HKQuantityType(.appleExerciseTime)
+            case .bodyMass: return HKQuantityType(.bodyMass)
+            case .height: return HKQuantityType(.height)
+            case .vo2Max: return HKQuantityType(.vo2Max)
+            case .mindfulMinutes: return HKCategoryType(.mindfulSession)
+            }
+        }
+    }
+}
+
+nonisolated extension CanonicalUnit {
+    var healthUnit: HKUnit {
+        switch self {
+        case .beatsPerMinute, .breathsPerMinute: .count().unitDivided(by: .minute())
+        case .milliseconds: .secondUnit(with: .milli)
+        case .fraction: .percent()
+        case .degreesCelsius: .degreeCelsius()
+        case .count: .count()
+        case .kilocalories: .kilocalorie()
+        case .meters: .meter()
+        case .minutes: .minute()
+        case .kilograms: .gramUnit(with: .kilo)
+        case .millilitersPerKilogramMinute:
+            .literUnit(with: .milli).unitDivided(by: .gramUnit(with: .kilo)).unitDivided(by: .minute())
+        }
+    }
+}

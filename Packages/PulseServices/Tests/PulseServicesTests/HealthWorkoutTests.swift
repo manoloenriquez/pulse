@@ -1,0 +1,99 @@
+import Foundation
+import PulseCore
+import PulseStore
+import Testing
+@testable import PulseServices
+
+struct HealthWorkoutTests {
+    @Test func stableImportPausesRouteAndEnergy() async throws {
+        let db = try PulseDatabase.inMemory()
+        let source = HealthFixture([.workout])
+        let engine = HealthSyncEngine(database: db, source: source)
+        var details = HealthWorkout(activity: .outdoorRun)
+        let pause = healthDate.addingTimeInterval(20)
+        details.events = [.pause(pause), .pause(pause), .resume(pause.addingTimeInterval(10))]
+        details.activeEnergyKilocalories = 7
+        details.distanceMeters = 150
+        details.maximumHeartRate = 144
+        details.averageHeartRate = 130
+        details.elevationGainMeters = 3
+        let item = record(.workout(details), zone: "Asia/Manila")
+        let echo = record(.workout(details), source: HealthSource(bundle: "app.pulse", name: "Pulse"))
+        await source.enqueue(.workout, [item, echo])
+        _ = await engine.sync()
+        await source.enqueue(.workout, [item])
+        _ = await engine.sync()
+        let imported = try #require(try await db.workout(id: item.id))
+        #expect(imported.externalID == item.id.uuidString)
+        #expect(imported.origin == .imported)
+        #expect(imported.activeDuration == 50)
+        #expect(imported.timeZoneIdentifier == "Asia/Manila")
+        #expect(imported.activeEnergyKilocalories == 7)
+        #expect(imported.distanceMeters == 150)
+        #expect(imported.averageHeartRate == 130 && imported.maximumHeartRate == 144)
+        #expect(imported.elevationGainMeters == 3)
+        #expect(try await db.quantities(kind: .activeEnergy, in: healthWindow).isEmpty)
+        #expect(try await db.workouts(in: healthWindow).count == 1)
+        #expect(try await db.route(for: item.id).count == 1)
+        await source.enqueue(.workout, deleted: [item.id])
+        _ = await engine.sync()
+        #expect(try await db.workout(id: item.id) == nil)
+        #expect(try await db.route(for: item.id).isEmpty)
+    }
+
+    @Test func optionalRouteFailureAndProtectedDataRetry() async throws {
+        let db = try PulseDatabase.inMemory()
+        let source = HealthFixture([.workout])
+        let first = record(.workout(HealthWorkout(activity: .walk)))
+        let second = record(.workout(HealthWorkout(activity: .cycling)))
+        await source.enqueue(.workout, [first])
+        await source.failRoute(.invalidPage)
+        let engine = HealthSyncEngine(database: db, source: source)
+        let report = await engine.sync()
+        #expect(report.routeFailures == 1 && report.failed.isEmpty)
+        #expect(try await db.workout(id: first.id) != nil)
+        await source.enqueue(.workout, [second])
+        await source.failRoute(.locked)
+        let locked = await engine.sync()
+        #expect(locked.locked && locked.failed.isEmpty)
+        #expect(try await db.workout(id: second.id) != nil)
+        await source.failRoute(nil)
+        _ = await HealthSyncEngine(database: db, source: source).sync()
+        #expect(try await db.route(for: second.id).count == 1)
+    }
+
+    @Test func guardsExportAndSkipsReturnedUUID() async throws {
+        let db = try PulseDatabase.inMemory()
+        let source = HealthFixture([.workout])
+        let engine = HealthSyncEngine(database: db, source: source)
+        let workout = Workout(activity: .walk, start: healthDate, end: healthDate.addingTimeInterval(60),
+                              timeZoneIdentifier: "GMT", origin: .tracked, sourceID: .manual)
+        try await db.save(workout: workout)
+        try await engine.export(workout, enabled: true, isDemo: false)
+        await source.allowSharing()
+        try await engine.export(workout, enabled: false, isDemo: false)
+        try await engine.export(workout, enabled: true, isDemo: true)
+        var simulated = workout
+        simulated.sourceID = SourceID("simulation")
+        try await db.upsert(source: DataSource(id: simulated.sourceID, kind: .simulated, name: "Demo"))
+        try await db.save(workout: simulated)
+        try await engine.export(simulated, enabled: true, isDemo: false)
+        var imported = workout
+        imported.origin = .imported
+        try await db.save(workout: imported)
+        try await engine.export(imported, enabled: true, isDemo: false)
+        #expect(await source.exports.isEmpty)
+        try await db.save(workout: workout)
+        try await engine.export(workout, enabled: true, isDemo: false)
+        try await engine.export(workout, enabled: true, isDemo: false)
+        #expect(await source.exports == [workout.id])
+        #expect(try await db.workout(id: workout.id)?.exportedHealthKitID == workout.id.uuidString)
+
+        let echo = HealthRecord(id: workout.id, start: workout.start, end: workout.end, source: watch,
+                                value: .workout(HealthWorkout(activity: .walk)))
+        await source.enqueue(.workout, [echo])
+        _ = await engine.sync()
+        #expect(try await db.workout(id: workout.id)?.origin == .tracked)
+        #expect(await source.routes.isEmpty)
+    }
+}
