@@ -29,25 +29,29 @@ public struct DayStarts: Hashable, Sendable, Codable {
         // Without measured sleep, hours in bed are the best there is. Hours recorded as awake are not.
         let long = sessions.filter { !$0.isNap && $0.end > $0.start && ($0.asleepDuration ?? ($0.stages.isEmpty ? $0.interval.duration : 0)) >= shortestNight }
             .sorted { $0.start < $1.start }
-        let usualEnd = TimeInterval(usualWakeMinutes * 60) + 5 * 3600
-        var candidates: [LocalDay: [SleepSession]] = [:]
-        for session in long {
-            let day = calendar.calendarDay(for: session.end), midnight = calendar.calendarStart(of: day)
+        func instant(_ day: LocalDay, _ minutes: Int) -> Date {
+            minutes < 1440 ? calendar.instant(of: day, minutes: minutes) : calendar.instant(of: day + 1, minutes: minutes - 1440)
+        }
+        let usualEnd = usualWakeMinutes + 5 * 60
+        var candidates: [LocalDay: [Int]] = [:]
+        for (index, session) in long.enumerated() {
+            let day = calendar.calendarDay(for: session.end)
             // From noon to noon, or around the usual wake time of someone who sleeps through the afternoon.
             // Falling asleep on the sofa at eight in the evening has not started a new day.
-            let start = session.start.timeIntervalSince(midnight)
-            guard abs(start) <= 12 * 3600 || (usualEnd - 86_400..<usualEnd).contains(start) else { continue }
-            candidates[day, default: []].append(session)
+            guard (instant(day - 1, 720)...instant(day, 720)).contains(session.start)
+                    || (instant(day - 1, usualEnd)..<instant(day, usualEnd)).contains(session.start) else { continue }
+            candidates[day, default: []].append(index)
         }
         var result: [LocalDay: Date] = [:]
         var previous = Date.distantPast
         for day in candidates.keys.sorted() {
-            guard let main = candidates[day]?.mainNight else { continue }
-            let noon = calendar.calendarStart(of: day).addingTimeInterval(-12 * 3600)
+            guard let indexes = candidates[day], let main = indexes.map({ long[$0] }).mainNight,
+                  let index = indexes.first(where: { long[$0].id == main.id }) else { continue }
+            let noon = instant(day - 1, 720)
             var night = main
-            for session in long.reversed() where session.start < night.start && session.start >= noon
-                && night.start.timeIntervalSince(session.end) <= longestBreak {
-                night = session
+            for session in long[..<index].reversed() {
+                guard session.start >= noon else { break }
+                if night.start.timeIntervalSince(session.end) <= longestBreak { night = session }
             }
             // Lying awake in bed still belongs to the evening. Heart rate is kept by the minute, so no minute is ever divided.
             let onset = night.stages.first { $0.stage.isAsleep }?.start ?? night.start

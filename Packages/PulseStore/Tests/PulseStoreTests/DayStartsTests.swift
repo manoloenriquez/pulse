@@ -84,6 +84,46 @@ private func clean(_ db: PulseDatabase) async throws {
     #expect(try await db.dirtyDays().map(\.day) == [monday, monday + 1])
 }
 
+@Test func aDeletedNightGivesTheDayBeforeItsEveningBack() async throws {
+    let db = try await store()
+    try await db.setSetting(.profile, UserProfile(typicalWakeMinutes: 1_200))
+    let sleep = night(at(1, 15), at(2, 1))
+    try await db.upsert(sleep: sleep)
+    try await db.save(workout: Workout(activity: .strength, start: at(1, 16), end: at(1, 16.5), timeZoneIdentifier: zone.identifier, origin: .manual, sourceID: .manual))
+    try await clean(db)
+    try await db.deleteSleep(id: sleep.id)
+    #expect(try await db.dayTimeline().day(for: at(1, 16)) == monday)
+    #expect(try await db.dirtyDays().map(\.day).contains(monday))
+}
+
+@Test func aNapCountsAsSomethingThatHappenedTheDayBefore() async throws {
+    let db = try await store()
+    try await db.setSetting(.profile, UserProfile(typicalWakeMinutes: 60))
+    var nap = night(at(1, 1), at(1, 2))
+    nap.isNap = true
+    try await db.upsert(sleep: nap)
+    try await clean(db)
+    try await db.writer.write { try $0.execute(sql: "DELETE FROM daily_summary WHERE day=?", arguments: [monday.ordinal]) }
+    try await db.setSetting(.profile, UserProfile(typicalWakeMinutes: 420))
+    #expect(try await db.dirtyDays().map(\.day).contains(monday))
+}
+
+@Test func aReadingOverManyDaysIsNotLost() async throws {
+    let db = try await store()
+    try await db.upsert(quantities: [QuantitySample(kind: .restingHeartRate, start: at(0, 5), end: at(5, 5), value: 51, sourceID: a, origin: .healthKitImport)])
+    let days = try await db.dayTimeline()
+    let found = try await DayRange(monday - 3, monday + 6).days.asyncFilter { try await !db.quantities(kind: .restingHeartRate, in: days.interval(for: $0)).isEmpty }
+    #expect(found == [monday])
+}
+
+private extension Array {
+    func asyncFilter(_ isIncluded: (Element) async throws -> Bool) async rethrows -> [Element] {
+        var result: [Element] = []
+        for element in self where try await isIncluded(element) { result.append(element) }
+        return result
+    }
+}
+
 @Test func readingsThatCoverADayBelongToTheirMiddle() async throws {
     let db = try await store()
     try await db.upsert(sleep: night(at(1, 2), at(1, 9)))

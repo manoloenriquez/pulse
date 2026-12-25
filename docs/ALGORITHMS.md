@@ -48,7 +48,7 @@ appears after waking.
 - **No night, or not yet.** D begins three hours before the usual wake time in the profile, at 04:00 with the default of 07:00. A night that
   arrives later moves the beginning, and both days are calculated again.
 - A reading that covers a span and is not a total, such as Apple's resting heart rate for a calendar day, belongs to the day that
-  contains its middle. Hourly totals belong to the day in which the hour begins, so steps in the hour of falling asleep can count for either day.
+  contains its middle, or to the one it starts in if it covers more than two days. Hourly totals belong to the day in which the hour begins, so steps in the hour of falling asleep can count for either day.
 
 The formulas below take the interval of a day as given and did not change with this rule. The numbers are choices, not findings.
 `DayStartsTests` and `DayBoundaryTests` check the rule, among others for night shifts, travel, naps and nights in two parts.

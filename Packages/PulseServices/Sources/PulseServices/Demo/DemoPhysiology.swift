@@ -9,6 +9,8 @@ struct DemoDay: Sendable {
     var rr: [RRRun] = []
     var quantities: [QuantitySample] = []
     var sleep: [SleepSession] = []
+    /// When this day's night is over, whether or not it was recorded.
+    var nightEnd = Date.distantPast
     var workouts: [Workout] = []
     var sets: [UUID: [ExerciseSet]] = [:]
     var routes: [UUID: [RoutePoint]] = [:]
@@ -147,6 +149,7 @@ struct DemoPhysiology: Sendable {
             let nightZone = timeline.timeZone(at: timeline.start(of: day).addingTimeInterval(4 * 3600))
             let sleep = makeSleep(day: day, zone: nightZone, bedtime: bedtime, asleepMinutes: max(asleep, 215),
                                   interruptions: interruptions, random: &random)
+            result.nightEnd = sleep.end
             if plan.worn, sleep.end <= now {
                 result.sleep.append(sleep)
                 addNight(sleep, resting: resting, rmssd: rmssd, hasIntervals: plan.hasIntervals, ill: plan.ill,

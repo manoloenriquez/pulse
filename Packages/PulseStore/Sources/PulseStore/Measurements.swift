@@ -163,16 +163,20 @@ extension Transaction {
     }
 }
 
+/// Where a reading that is not a total belongs. What covers more than two days counts where it starts, which also bounds the search below.
+let quantityPosition = "CASE WHEN end-start>\(longestReading) THEN start ELSE (start+end)/2 END"
+let longestReading: Int64 = 2 * 86_400_000
+
 /// A total belongs to the day its hour starts in. Any other reading belongs where its middle is: Apple's resting heart rate covers a
 /// calendar day from midnight on, also when that person went to bed at two.
 private func belongs(_ kind: QuantityKind) -> String {
-    kind.isCumulative ? "kind=? AND start>=? AND start<?" : "kind=? AND start>=? AND start<? AND (start+end)/2>=? AND (start+end)/2<?"
+    kind.isCumulative ? "kind=? AND start>=? AND start<?" : "kind=? AND start>=? AND start<? AND \(quantityPosition)>=? AND \(quantityPosition)<?"
 }
 
 private func span(_ kind: QuantityKind, _ interval: DateInterval) -> StatementArguments {
     let start = ms(interval.start), end = ms(interval.end)
     // The first condition only lets the index narrow the search.
-    return kind.isCumulative ? [kind.rawValue, start, end] : [kind.rawValue, start - 2 * 86_400_000, end, start, end]
+    return kind.isCumulative ? [kind.rawValue, start, end] : [kind.rawValue, start - longestReading / 2, end, start, end]
 }
 
 extension Database {

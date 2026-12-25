@@ -185,7 +185,13 @@ final class Transaction {
         guard new != old else { return }
         // Only `adoptDayStarts` writes them for the first time, because that is when everything else is recalculated too.
         if stored != nil { try db.store(nights: new) }
-        for day in Set(old.keys).union(new.keys) where old[day] != new[day] { days.formUnion([day.ordinal - 1, day.ordinal]) }
+        let wake = try db.setting(.profile).typicalWakeMinutes, calendar = try db.timeline()
+        var before = calendar, after = calendar
+        before.dayStarts = DayStarts(nights: old, usualWakeMinutes: wake)
+        after.dayStarts = DayStarts(nights: new, usualWakeMinutes: wake)
+        // A night can also end a day without one early, so look at the days before it too.
+        let moved = Set(Set(old.keys).union(new.keys).filter { old[$0] != new[$0] }.flatMap { day in (0...TimeZoneTimeline.reach).map { day - $0 } })
+        for day in moved where before.start(of: day) != after.start(of: day) { days.formUnion([day.ordinal - 1, day.ordinal]) }
     }
 
     func flush() throws {

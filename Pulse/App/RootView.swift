@@ -42,7 +42,9 @@ struct RootView: View {
         case .onboarding:
             if let services = model.services { OnboardingView().services(services) }
         case .ready:
-            if let services = model.services { MainTabs().services(services) }
+            if let services = model.services {
+                MainTabs().services(services).task(id: services.history.todayEnds) { await model.followDay(services.history) }
+            }
         }
     }
 }

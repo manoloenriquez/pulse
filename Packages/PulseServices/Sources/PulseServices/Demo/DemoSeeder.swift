@@ -7,6 +7,11 @@ public extension SettingKey where Value == LocalDay? {
     static var demoSeededDay: Self { SettingKey(PulseDatabase.demoMarker, defaultValue: nil) }
 }
 
+extension SettingKey where Value == Date? {
+    /// Set while the demo waits for a night that was not over when it was built.
+    static var demoNightEnd: Self { SettingKey("demo.nightEnd", defaultValue: nil) }
+}
+
 /// Fills an empty *demo* database with raw measurements. The engine then computes every score.
 public struct DemoSeeder: Sendable {
     let database: PulseDatabase
@@ -20,6 +25,7 @@ public struct DemoSeeder: Sendable {
         let wake = Self.profile(now: now).typicalWakeMinutes
         let today = TimeZoneTimeline(timeZone: timeZone, dayStarts: DayStarts(usualWakeMinutes: wake)).day(for: now)
         guard try await database.setting(.demoSeededDay) != today else { return }
+        if let end = try await database.setting(.demoNightEnd), now < end, now > end.addingTimeInterval(-86_400) { return }
         try await database.deleteEverything()
         let physiology = DemoPhysiology(now: now, homeTimeZone: timeZone, dayCount: dayCount)
         for source in DemoPhysiology.sources { try await database.upsert(source: source) }
@@ -29,13 +35,13 @@ public struct DemoSeeder: Sendable {
         try await database.setSetting(.profile, Self.profile(now: now))
         for template in Self.templates { try await database.save(template: template) }
 
-        var lastNight: LocalDay?
+        var nightEnd = Date.distantPast
         try await physiology.forEachDay { index, day in
             _ = try await database.insert(heartRate: day.heartRate)
             try await database.insert(rr: day.rr)
             try await database.upsert(quantities: day.quantities)
             for session in day.sleep { try await database.upsert(sleep: session) }
-            if day.sleep.contains(where: { !$0.isNap }) { lastNight = day.day }
+            nightEnd = day.nightEnd
             for workout in day.workouts {
                 try await database.save(workout: workout)
                 if let sets = day.sets[workout.id] { try await database.save(sets: sets, for: workout.id) }
@@ -46,7 +52,9 @@ public struct DemoSeeder: Sendable {
             progress(Double(index + 1) / Double(physiology.dayCount))
         }
         // Built before last night was over, it is built once more afterwards.
-        try await database.setSetting(.demoSeededDay, lastNight == physiology.today ? physiology.today : physiology.today - 1)
+        let isWaiting = nightEnd > now
+        if isWaiting { try await database.setSetting(.demoNightEnd, nightEnd) }
+        try await database.setSetting(.demoSeededDay, isWaiting ? physiology.today - 1 : physiology.today)
     }
 
     static func profile(now: Date) -> UserProfile {

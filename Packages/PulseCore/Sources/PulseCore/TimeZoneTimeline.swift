@@ -49,24 +49,33 @@ public struct TimeZoneTimeline: Sendable, Hashable, Codable {
     public func start(of day: LocalDay) -> Date {
         guard let dayStarts else { return calendarStart(of: day) }
         if let night = dayStarts.nights[day] { return night }
-        let midnight = calendarStart(of: day)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone(at: midnight)
-        let minutes = dayStarts.fallbackMinutes
-        let usual = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day.start(in: calendar.timeZone))
-        // A day shortened by travel still ends before the next one begins.
-        return min(max(usual ?? midnight, midnight), calendarStart(of: day + 1), dayStarts.nights[day + 1] ?? .distantFuture)
+        // The next night ends the day, even if it began before the usual time. Travel can leave out a date, so look past one.
+        let next = (1...Self.reach).lazy.compactMap { dayStarts.nights[day + $0] }.first
+        return min(instant(of: day, minutes: dayStarts.fallbackMinutes), next ?? .distantFuture)
     }
 
+    /// A night can move the start of this many days before its own.
+    public static let reach = 3
+
     /// The first instant at which the local calendar had reached `day`.
-    public func calendarStart(of day: LocalDay) -> Date {
+    public func calendarStart(of day: LocalDay) -> Date { instant(of: day, minutes: 0) }
+
+    /// The first instant at which the local calendar and clock had reached this time on `day`.
+    func instant(of day: LocalDay, minutes: Int) -> Date {
+        func local(_ zone: TimeZone) -> Date {
+            let midnight = day.start(in: zone)
+            guard minutes > 0 else { return midnight }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: midnight) ?? midnight
+        }
         for (index, change) in changes.enumerated() {
             let segmentStart = index == 0 ? Date.distantPast : change.from
             let segmentEnd = index + 1 < changes.count ? changes[index + 1].from : .distantFuture
-            let candidate = max(day.start(in: change.timeZone), segmentStart)
+            let candidate = max(local(change.timeZone), segmentStart)
             if candidate < segmentEnd { return candidate }
         }
-        return day.start(in: changes[changes.count - 1].timeZone)
+        return local(changes[changes.count - 1].timeZone)
     }
 
     public func interval(for day: LocalDay) -> DateInterval {

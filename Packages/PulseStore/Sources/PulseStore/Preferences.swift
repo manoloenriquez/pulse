@@ -170,9 +170,10 @@ extension Transaction {
         let clock = try db.dayTimeline(), known = days
         for day in known where !known.contains(day - 1) {
             let before = clock.interval(for: LocalDay(ordinal: day - 1)), span = [ms(before.start), ms(before.end)]
-            let isUsed = try ["heart_rate_minute WHERE minute", "rr_run WHERE start", "quantity WHERE start", "workout WHERE start"].contains {
-                try Row.fetchOne(db, sql: "SELECT 1 FROM \($0)>=? AND \($0.split(separator: " ").last!)<? LIMIT 1", arguments: StatementArguments(span)) != nil
-            }
+            let isUsed = try [("heart_rate_minute", "minute"), ("rr_run", "start"), ("quantity", "start"), ("workout", "start"), ("sleep_session", "end")].contains {
+                try Row.fetchOne(db, sql: "SELECT 1 FROM \($0.0) WHERE \($0.1)>=? AND \($0.1)<? LIMIT 1", arguments: StatementArguments(span)) != nil
+            } || Row.fetchOne(db, sql: "SELECT 1 FROM quantity WHERE start>=? AND start<? AND \(quantityPosition)>=? LIMIT 1",
+                              arguments: [span[0] - longestReading / 2, span[0], span[0]]) != nil
             if isUsed { days.insert(day - 1) }
         }
     }

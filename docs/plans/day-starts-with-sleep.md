@@ -13,7 +13,7 @@ over, so the change shows after waking up. The night belongs to `D`, so do its h
   ending on the calendar day `D` and starting between noon on `D-1` and noon on `D`. Of these the one with the most sleep
   (`mainNight`). Nights that begin outside those hours count too if they begin between 19 hours before and 5 hours after the usual
   wake time. The night begins with the first stage asleep, rounded down to the minute. An earlier session of at least 90 minutes that ends at most two hours before it belongs to the same night.
-- **No night recorded (yet).** `D` begins three hours before the usual wake time in the profile, never before 00:00 or after noon.
+- **No night recorded (yet).** `D` begins three hours before the usual wake time in the profile, never before 00:00.
   04:00 with the default of 07:00. A night that arrives later moves the start.
 - Calendar days stay the names of days. Travel and daylight saving keep working through the existing timeline.
 

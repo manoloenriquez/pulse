@@ -93,6 +93,9 @@ struct DayBoundaryTests {
         _ = try await seed(at(1, 0.5))
         #expect(try await database.setting(.profile).name == "Changed")
         #expect(try await seed(at(1, 5)) == monday, "the night is not over")
+        try await database.setSetting(.profile, UserProfile(name: "Changed again"))
+        #expect(try await seed(at(1, 5.1)) == monday)
+        #expect(try await database.setting(.profile).name == "Changed again", "not rebuilt at every launch before that")
         #expect(try await seed(at(1, 11)) == monday + 1)
         #expect(try await database.sleepSessions(endingIn: database.dayTimeline().interval(for: monday + 1)).count >= 1)
     }

@@ -91,7 +91,48 @@ struct DayStartsTests {
         #expect(shift.day(for: at("2026-12-21T06:00")) == monday - 1)
     }
 
-    @Test(arguments: [("Asia/Manila", "America/Los_Angeles"), ("America/Los_Angeles", "Asia/Manila"), ("America/New_York", "America/New_York")])
+    @Test func `crossing the date line leaves no time in two days`() {
+        let auckland = "Pacific/Auckland", utc = TimeZone.gmt
+        let changes = [TimeZoneTimeline.Change(from: .distantPast, timeZoneIdentifier: "Pacific/Honolulu"),
+                       .init(from: at("2026-12-22T10:30", utc), timeZoneIdentifier: auckland)]
+        let calendar = TimeZoneTimeline(changes: changes)
+        let nights = DayStarts.nights(in: [sleep("2026-12-22T01:00", "2026-12-22T12:00", utc)], calendar: calendar, usualWakeMinutes: 1_200)
+        let line = TimeZoneTimeline(changes: changes, dayStarts: DayStarts(nights: nights, usualWakeMinutes: 1_200))
+        let starts = DayRange(monday - 3, monday + 4).days.map(line.start)
+        #expect(starts == starts.sorted())
+        let moment = at("2026-12-22T02:00", utc)
+        #expect(DayRange(monday - 3, monday + 4).days.filter { line.interval(for: $0).start <= moment && moment < line.interval(for: $0).end } == [line.day(for: moment)])
+    }
+
+    @Test func `after a flight the usual time is that of the place of arrival`() {
+        let changes = [TimeZoneTimeline.Change(from: .distantPast, timeZoneIdentifier: "GMT"), .init(from: at("2026-12-21T01:00", .gmt), timeZoneIdentifier: "Asia/Tokyo")]
+        let line = TimeZoneTimeline(changes: changes, dayStarts: DayStarts())
+        #expect(line.start(of: monday) == at("2026-12-21T01:00", .gmt), "it is ten in the morning there")
+        #expect(line.start(of: monday + 1) == at("2026-12-22T04:00", TimeZone(identifier: "Asia/Tokyo")!))
+    }
+
+    @Test(arguments: ["2026-11-01", "2026-03-08"])
+    func `noon is noon when the clocks change`(date: String) throws {
+        let york = TimeZone(identifier: "America/New_York")!, day = try #require(LocalDay(date))
+        #expect(timeline([sleep("\(date)T11:30", "\(date)T18:00", york)], york).start(of: day) == at("\(date)T11:30", york))
+        #expect(timeline([sleep("\(date)T12:30", "\(date)T18:00", york)], york).start(of: day) == at("\(date)T04:00", york))
+        #expect(timeline([sleep("\(day - 1)T12:30", "\(date)T00:30", york)], york).start(of: day) == at("\(day - 1)T12:30", york))
+    }
+
+    @Test func `ten years of nights are worked out quickly`() {
+        let calendar = TimeZoneTimeline(timeZone: manila)
+        let sessions = (0..<3650).map { offset in
+            let start = calendar.calendarStart(of: monday - offset) - 3600
+            return SleepSession(start: start, end: start + 28_800, origin: .manual, sourceID: .manual, timeZoneIdentifier: manila.identifier)
+        }
+        var nights: [LocalDay: Date] = [:]
+        let time = ContinuousClock().measure { nights = DayStarts.nights(in: sessions, calendar: calendar, usualWakeMinutes: 420) }
+        print("ten years of nights: \(time)")
+        #expect(nights.count == 3650)
+        #expect(time < .seconds(3))
+    }
+
+    @Test(arguments: [("Pacific/Honolulu", "Pacific/Auckland"), ("Pacific/Auckland", "Pacific/Honolulu"), ("Asia/Manila", "America/Los_Angeles"), ("America/Los_Angeles", "Asia/Manila"), ("America/New_York", "America/New_York")])
     func `days follow one another without gaps, across travel and clock changes`(from: String, to: String) {
         let start = LocalDay("2026-03-04")!, zone = TimeZone(identifier: from)!
         var random = SystemRandomNumberGenerator()
