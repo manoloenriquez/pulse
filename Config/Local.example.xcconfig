@@ -1,0 +1,3 @@
+// Copy to Local.xcconfig (ignored by git).
+DEVELOPMENT_TEAM = XXXXXXXXXX
+PULSE_BUNDLE_PREFIX = com.yourname

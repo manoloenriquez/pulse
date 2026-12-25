@@ -1,0 +1,9 @@
+.DS_Store
+build/
+.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+Config/Local.xcconfig
+Package.resolved.bak
+*.profraw

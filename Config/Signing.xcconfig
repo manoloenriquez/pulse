@@ -1,0 +1,8 @@
+// Defaults that build in the simulator with no Apple account.
+// To run on your own iPhone, copy Local.example.xcconfig to Local.xcconfig and edit it.
+PULSE_BUNDLE_PREFIX = dev.pulse
+PULSE_APP_GROUP = group.$(PULSE_BUNDLE_PREFIX).pulse
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+
+#include? "Local.xcconfig"

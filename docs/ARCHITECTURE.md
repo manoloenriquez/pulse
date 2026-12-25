@@ -1,0 +1,122 @@
+# Architecture
+
+PULSE is a local-first iOS 18+ app. There is no server, no account and no network request in the
+app. All domain logic lives in Swift packages that build and test on macOS with `swift test`; the
+app target holds SwiftUI, and only the code that needs iOS-only frameworks.
+
+```
+Pulse.app ── SwiftUI features, design system, HealthKit adapter, CoreLocation, ActivityKit
+   │
+PulseServices ── orchestration: rollups, recording, HealthKit sync logic, workouts, demo data, export
+   ├── PulseMetrics ── pure functions: HRV, recovery, strain, sleep, stress, energy, insights, coaching
+   ├── PulseStore ──── GRDB/SQLite persistence, migrations, backup, export
+   ├── PulseDevices ── BLE parsing, connection state machine, providers, simulator, diagnostics
+   └── PulseCore ───── domain types and time handling; no dependencies
+PulseWidgets.appex ── reads a small snapshot file in the App Group, never the database
+```
+
+`PulseMetrics`, `PulseStore` and `PulseDevices` depend only on `PulseCore` and never on each other.
+
+## Decisions
+
+1. **Raw data is append-mostly; everything derived is recomputable.** `DailySummary` is a cache keyed
+   by day and algorithm version. Changing an algorithm bumps its version and marks days dirty.
+2. **Time.** Instants are stored as integer milliseconds since 1970 (UTC). A "day" exists only via
+   `TimeZoneTimeline`, a persisted history of the device's time zone. Main sleep belongs to the day
+   on which it ends.
+3. **Sources are chosen, never blended.** Every sample keeps its `SourceID`. Per metric and minute
+   the best-ranked source with data wins (`SourcePriority`). Baselines for HRV never mix RMSSD with
+   SDNN, nor two sources whose measurement method differs: a baseline is computed only from days
+   whose value came from the same source as the day being scored.
+4. **HealthKit cumulative totals** (steps, energy, distance, exercise time) come from
+   `HKStatisticsCollectionQuery` hourly sums, because HealthKit already de-duplicates overlapping
+   iPhone/Watch/Garmin samples. Summing raw samples would double count. PULSE's own writes are excluded.
+5. **High-frequency storage.** Heart rate is one row per sample, keyed by `(source, timestamp)`, plus a
+   per-minute rollup maintained in the same transaction. R-R intervals are stored as one `Float`
+   blob per uninterrupted run (exact for 1/1024 s ticks): ~4 bytes per beat instead of ~40.
+6. **Missing is a value.** Derived results are `Derived<T>`: a value with provenance, or a typed
+   reason. Nothing defaults to zero.
+7. **Demo mode is a different database file and a different service graph.** `AppEnvironment` is
+   built once per mode. The demo graph has no HealthKit adapter at all, so it cannot write to it.
+8. **WHOOP uses the standard Heart Rate Service only.** See DEVICE_COMPATIBILITY.md. PULSE does not
+   speak WHOOP's proprietary protocol, present credentials, or change firmware.
+9. **Isolation.** Packages are `nonisolated` by default. The app target defaults to `MainActor`.
+   Database access goes through GRDB's `DatabasePool` async API; heavy computation runs in
+   `RollupCoordinator`, an actor. BLE state lives in an actor whose custom executor is the
+   CoreBluetooth queue.
+10. **File protection** is `completeUntilFirstUserAuthentication`, the strongest class that still
+    allows recording while the phone is locked.
+
+## Package API contracts
+
+These signatures are relied on across packages. Additions are fine; changes need the integrator.
+
+### PulseStore
+
+```swift
+public final class PulseDatabase: Sendable {
+    public init(url: URL) throws            // DatabasePool, WAL, migrates, sets file protection
+    public static func inMemory() throws -> PulseDatabase
+    public func changes() -> AsyncStream<Set<StoreDomain>>   // coalesced, after commit
+}
+public enum StoreDomain { case samples, sleep, workouts, journal, summaries, devices, settings, gaps }
+```
+
+Extensions on `PulseDatabase`, all `async throws`:
+
+- Sources/devices: `upsert(source:)`, `sources()`, `upsert(device:)`, `devices()`, `deleteDevice(id:deleteData:)`
+- Heart rate: `insert(heartRate:) -> InsertOutcome` (duplicates by `(source,timestamp)` ignored),
+  `heartRateMinutes(in:sources:)`, `heartRateBuckets(in:bucket:priority:)` (resolved, for charts),
+  `latestHeartRate()`, `deleteSamples(externalIDs:)`
+- R-R: `insert(rr:)`, `rrRuns(in:source:)`, `rrSources(in:)`
+- Quantities: `upsert(quantities:)`, `quantities(kind:in:)`, `resolvedDaily(kind:in:priority:)`
+- Sleep: `upsert(sleep:)`, `sleepSessions(in:)`, `sleepSessions(endingIn:)`, `deleteSleep(id:)`
+- Workouts: `save(workout:)`, `workouts(in:)`, `workout(id:)`, `deleteWorkout(id:)`,
+  `save(sets:for:)`, `sets(for:)`, `sets(exerciseID:limit:)`, `route(for:)`, `append(route:to:)`
+- Strength: `exercises()`, `save(exercise:)`, `templates()`, `save(template:)`, `deleteTemplate(id:)`
+- Journal: `questions()`, `save(question:)`, `deleteQuestion(id:)`, `answers(for:)`, `answers(in:)`,
+  `save(answer:)`, `deleteAnswer(day:questionID:)`
+- Derived: `summaries(in:)`, `summary(for:)`, `save(summaries:)`, `markDirty(days:)`,
+  `dirtyDays()`, `clearDirty(days:)`
+- Sync: `checkpoint(_ key:) -> Data?`, `setCheckpoint(_:data:)`, `commitImport(_ batch: ImportBatch)`
+  (samples + deletions + anchor in one transaction)
+- Gaps: `insert(gap:)`, `gaps(in:)`
+- Settings: `setting<T: Codable>(_ key: SettingKey<T>) -> T`, `setSetting(_:_:)`
+- Active workout: `saveActiveSession(_ data: Data?)`, `activeSession() -> Data?`
+- Time zones: `recordTimeZone(_:at:)`, `timeZoneTimeline()`
+- Maintenance: `deleteEverything()`, `storageUsage()`, `applyRetention(rawHeartRateDays:rawRRDays:)`,
+  `backup(to:)`, `restore(from:)` (validates integrity and schema before swapping), `exportCSV(to:)`, `exportJSON(to:)`
+
+### PulseMetrics
+
+Pure, synchronous, deterministic. No clocks: "now" is always a parameter.
+
+```swift
+public enum HRVAnalyzer { static func reading(runs: [RRRun], options:) -> HRVReading?; static func overnight(runs:sleep:) -> … }
+public struct DailyMetricsEngine {
+    public init()
+    /// `history` holds earlier summaries, ascending, most recent last; at least 60 days when available.
+    public func summarize(_ inputs: DayInputs, history: [DailySummary]) -> DailySummary
+}
+public enum HeartRateZoneModel { static func zones(profile:restingHeartRate:on:) -> HeartRateZones? }
+public enum StrengthMath { e1RM, volume, weekly muscle volume, personal records, overload suggestion }
+public enum InsightEngine { static func associations(...) -> [HabitAssociation] }
+public enum CoachingEngine { static func recommendations(...) -> [Recommendation] }   // each carries its evidence
+public enum SleepPlanner { need, debt, consistency, suggested bedtime }
+public enum ReportBuilder { weekly/monthly reports, period comparison }
+```
+
+### PulseDevices
+
+```swift
+public enum HeartRateMeasurementParser { static func parse(_ data: Data) throws(HeartRateParseError) -> HeartRateMeasurement }
+public struct ConnectionMachine { mutating func handle(_ event: ConnectionEvent, at: Date) -> [ConnectionCommand] }  // pure
+public protocol WearableProvider: Sendable {
+    func updates() -> AsyncStream<WearableUpdate>        // snapshots, measurements, discoveries, gaps
+    func startScan() async; func stopScan() async
+    func connect(to id: UUID) async; func disconnect() async; func forget(_ id: UUID) async
+}
+```
+
+`BluetoothWearableProvider` (CoreBluetooth) and `SimulatedWearableProvider` (deterministic replay)
+drive the *same* `ConnectionMachine` and parser. The simulator emits real GATT payload bytes.
