@@ -11,7 +11,7 @@ What stands between a TestFlight build and a release. App Store Connect app `685
 - [x] The app says it is open source, in onboarding and in Settings. The repository is public under the MIT licence.
 - [ ] **Owner.** Trader status for the EU. Decided: not a trader. Still to be declared in App Store Connect, Business.
 - [ ] The watch app ships in the first release only if a tester with an iPhone and an Apple Watch completes part 11 of the device tests.
-- [ ] **Owner.** Countries. Everywhere is the default.
+- [x] Countries: everywhere.
 
 ## 2. Changes in the app
 
@@ -45,8 +45,9 @@ Skiing needs a real day on a slope. Until then the release notes should not prai
 
 ## 4. Forms in App Store Connect
 
-Entered on 25 December 2026: listing text from part 5, categories, both addresses, copyright, review contact, reviewer notes without
-the video, release by hand. Open: price, countries, content rights, privacy label, medical device status, age rating, build, screenshots.
+Entered: listing text from part 5, categories, both addresses, copyright, review contact, reviewer notes without the video, price,
+countries, content rights, age rating, release by hand. Open: privacy label and medical device status (only on the website), build,
+screenshots.
 
 | Field | Answer |
 | --- | --- |
