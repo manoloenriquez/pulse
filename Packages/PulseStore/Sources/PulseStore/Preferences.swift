@@ -1,0 +1,121 @@
+import Foundation
+import GRDB
+import PulseCore
+
+/// Names must be stable and unique across UI and service settings.
+public struct SettingKey<Value: Codable & Sendable>: Sendable {
+    public let name: String
+    public let defaultValue: Value
+    public init(_ name: String, defaultValue: Value) {
+        self.name = name
+        self.defaultValue = defaultValue
+    }
+}
+
+extension SettingKey where Value == UserProfile {
+    public static let profile = Self("profile", defaultValue: UserProfile())
+}
+extension SettingKey where Value == SourcePriority {
+    public static let sourcePriority = Self("sourcePriority", defaultValue: SourcePriority())
+}
+
+extension Database {
+    func setting<T>(_ key: SettingKey<T>) throws -> T {
+        guard let text = try String.fetchOne(self, sql: "SELECT payload FROM settings WHERE key=?", arguments: [key.name])
+        else { return key.defaultValue }
+        return try decode(text)
+    }
+}
+
+extension PulseDatabase {
+    public func setting<T>(_ key: SettingKey<T>) async throws -> T {
+        try await writer.read { try $0.setting(key) }
+    }
+
+    public func setSetting<T>(_ key: SettingKey<T>, _ value: T) async throws {
+        try await write([.settings]) { tx in
+            try tx.db.execute(sql: "INSERT OR REPLACE INTO settings VALUES(?,?)", arguments: [key.name, try json(value)])
+            if ["profile", "sourcePriority"].contains(key.name) { try tx.invalidateSummaries() }
+        }
+    }
+
+    public func timeZoneTimeline() async throws -> TimeZoneTimeline {
+        try await writer.read { try $0.timeline() }
+    }
+
+    public func recordTimeZone(_ zone: TimeZone, at date: Date) async throws {
+        try await write([.settings]) { tx in
+            let old = try tx.db.timeline()
+            try tx.db.execute(
+                sql: "INSERT OR REPLACE INTO timezone_change VALUES(?,?)", arguments: [ms(date), zone.identifier])
+            let new = try tx.db.timeline()
+            if new != old {
+                try tx.invalidateSummaries()
+                for table in ["heart_rate_minute", "rr_run", "quantity", "sleep_session", "workout", "recording_gap"] {
+                    let fields = table == "heart_rate_minute" ? "minute,minute" : "start,end"
+                    try tx.markRows("SELECT \(fields) FROM \(table)")
+                }
+            }
+        }
+    }
+
+    public func sources() async throws -> [DataSource] {
+        try await writer.read { try $0.records("SELECT payload FROM sources ORDER BY id") }
+    }
+
+    public func upsert(source: DataSource) async throws {
+        try await write([.devices]) { try $0.source(source) }
+    }
+
+    public func devices() async throws -> [WearableDevice] {
+        try await writer.read { try $0.records("SELECT payload FROM devices ORDER BY id") }
+    }
+
+    public func upsert(device: WearableDevice) async throws {
+        try await write([.devices]) { tx in
+            try tx.source(device.source)
+            try tx.db.execute(
+                sql: "INSERT OR REPLACE INTO devices VALUES(?,?)", arguments: [device.id.uuidString, try json(device)])
+        }
+    }
+
+    /// Forgetting a device retains its source metadata unless its measurements are also removed.
+    public func deleteDevice(id: UUID, deleteData: Bool) async throws {
+        try await write([.devices]) { tx in
+            try tx.db.execute(sql: "DELETE FROM devices WHERE id=?", arguments: [id.uuidString])
+            guard deleteData else { return }
+            tx.domains.formUnion([.samples, .sleep, .workouts, .gaps])
+            var sources = try Set(
+                String.fetchAll(tx.db, sql: "SELECT id FROM sources WHERE device=?", arguments: [id.uuidString]))
+            sources.insert(SourceID.bluetooth(id).rawValue)
+            for source in sources {
+                for table in [
+                    "heart_rate", "heart_rate_minute", "rr_run", "quantity", "sleep_segment", "sleep_session", "workout",
+                    "recording_gap",
+                ] {
+                    let fields =
+                        table == "heart_rate"
+                        ? "timestamp,timestamp" : table == "heart_rate_minute" ? "minute,minute" : "start,end"
+                    try tx.markRows("SELECT \(fields) FROM \(table) WHERE source=?", [source])
+                    try tx.db.execute(sql: "DELETE FROM \(table) WHERE source=?", arguments: [source])
+                }
+                try tx.db.execute(sql: "DELETE FROM sources WHERE id=?", arguments: [source])
+            }
+        }
+    }
+}
+
+extension Transaction {
+    func source(_ source: DataSource) throws {
+        let previous: [DataSource] = try db.records("SELECT payload FROM sources WHERE id=?", [source.id.rawValue])
+        guard previous.first != source else { return }
+        try db.execute(
+            sql: "INSERT OR REPLACE INTO sources VALUES(?,?,?)",
+            arguments: [source.id.rawValue, source.deviceID?.uuidString, try json(source)])
+        if previous.first?.kind != source.kind { try invalidateSummaries() }
+    }
+
+    func invalidateSummaries() throws {
+        days.formUnion(try Int.fetchAll(db, sql: "SELECT day FROM daily_summary UNION SELECT day FROM dirty_day"))
+    }
+}

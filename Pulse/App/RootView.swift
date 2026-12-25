@@ -1,0 +1,121 @@
+import PulseCore
+import SwiftUI
+
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Preferences.self) private var preferences
+    @Environment(Router.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        ZStack {
+            Palette.background.ignoresSafeArea()
+            content
+        }
+        .preferredColorScheme(preferences.appearance.colorScheme)
+        .tint(Palette.recovery)
+        .appLock(isEnabled: preferences.isAppLockEnabled && model.phase == .ready)
+        .onOpenURL { url in
+            if let link = DeepLink(url) { router.open(link) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: Task { await model.becameActive() }
+            case .background: model.enteredBackground()
+            default: break
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            Task { await model.becameActive() }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.phase {
+        case .launching:
+            Color.clear
+        case .preparingDemo(let progress):
+            LoadingState(title: "Preparing demo data", progress: progress).padding(Space.xl)
+        case .failed(let message):
+            ErrorState(title: "Something went wrong", message: message) { model.retry() }.padding(Space.xl)
+        case .onboarding:
+            if let services = model.services { OnboardingView().services(services) }
+        case .ready:
+            if let services = model.services { MainTabs().services(services) }
+        }
+    }
+}
+
+private extension View {
+    /// Injects one object graph. The identity makes SwiftUI rebuild everything when the graph is replaced.
+    func services(_ services: AppServices) -> some View {
+        environment(services.history)
+            .environment(services.live)
+            .environment(services.health)
+            .environment(services.workouts)
+            .environment(\.services, services)
+            .environment(\.metricFormatter, services.history.formatter)
+            .id(ObjectIdentifier(services))
+    }
+}
+
+extension EnvironmentValues {
+    /// Always present below `RootView`; `nil` only in previews.
+    @Entry var services: AppServices?
+}
+
+struct MainTabs: View {
+    @Environment(Router.self) private var router
+    @Environment(WorkoutController.self) private var workouts
+
+    var body: some View {
+        @Bindable var router = router
+        TabView(selection: $router.tab) {
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                Tab(tab.title, systemImage: tab.symbol, value: tab) {
+                    NavigationStack(path: Binding(get: { router.path(for: tab) }, set: { router.paths[tab] = $0 })) {
+                        root(tab)
+                            .safeAreaInset(edge: .bottom, spacing: 0) { WorkoutBanner() }
+                            .navigationDestination(for: Route.self) { destination($0) }
+                    }
+                }
+            }
+        }
+        .sheet(item: $router.sheet) { sheet($0) }
+        .fullScreenCover(isPresented: $router.showsActiveWorkout) { ActiveWorkoutView() }
+    }
+
+    @ViewBuilder private func root(_ tab: AppTab) -> some View {
+        switch tab {
+        case .today: TodayView()
+        case .health: HealthView()
+        case .train: TrainView()
+        case .trends: TrendsView()
+        case .journal: JournalView()
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: Route) -> some View {
+        switch route {
+        case .metric(let metric, let day): MetricDestination(metric: metric, day: day)
+        case .workout(let id): WorkoutDetailView(id: id)
+        case .exercise(let id): ExerciseDetailView(id: id)
+        case .insights: InsightsView()
+        case .report(let period): ReportView(period: period)
+        case .workoutHistory: WorkoutHistoryView()
+        case .records: RecordsView()
+        }
+    }
+
+    @ViewBuilder private func sheet(_ sheet: AppSheet) -> some View {
+        switch sheet {
+        case .settings: SettingsView()
+        case .device: DeviceView()
+        case .startWorkout: StartWorkoutView()
+        case .journal(let day): JournalEntrySheet(day: day)
+        case .logSleep(let day): SleepEditorView(day: day)
+        case .customizeToday: CustomizeTodayView()
+        case .morningHRV: MorningHRVView()
+        }
+    }
+}

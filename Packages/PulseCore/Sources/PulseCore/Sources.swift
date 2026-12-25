@@ -83,11 +83,15 @@ public struct SourcePriority: Sendable, Hashable, Codable {
 
     /// Per-metric overrides, most preferred first. Kinds left out rank after those listed.
     public var overrides: [QuantityKind: [SourceKind]]
+    /// Preferred order for sleep, which is recorded as sessions rather than quantities.
+    /// `nil` prefers whichever source measured sleep stages.
+    public var sleepOrder: [SourceKind]?
     /// Sources the user has switched off entirely.
     public var disabled: Set<SourceID>
 
-    public init(overrides: [QuantityKind: [SourceKind]] = [:], disabled: Set<SourceID> = []) {
+    public init(overrides: [QuantityKind: [SourceKind]] = [:], sleepOrder: [SourceKind]? = nil, disabled: Set<SourceID> = []) {
         self.overrides = overrides
+        self.sleepOrder = sleepOrder
         self.disabled = disabled
     }
 
@@ -104,8 +108,18 @@ public struct SourcePriority: Sendable, Hashable, Codable {
 
     /// Enabled sources, best first; ties broken by ID so the choice is stable.
     public func ranked(_ sources: [DataSource], for kind: QuantityKind) -> [DataSource] {
+        ranked(sources, by: order(for: kind))
+    }
+
+    public func rankedForSleep(_ sources: [DataSource]) -> [DataSource] {
+        let preferred = sleepOrder ?? []
+        return ranked(sources, by: preferred + Self.defaultOrder.filter { !preferred.contains($0) })
+    }
+
+    private func ranked(_ sources: [DataSource], by order: [SourceKind]) -> [DataSource] {
         sources
-            .compactMap { source in rank(of: source, for: kind).map { (source, $0) } }
+            .filter { !disabled.contains($0.id) }
+            .map { ($0, order.firstIndex(of: $0.kind) ?? Int.max) }
             .sorted { ($0.1, $0.0.id.rawValue) < ($1.1, $1.0.id.rawValue) }
             .map(\.0)
     }

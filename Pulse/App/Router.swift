@@ -19,7 +19,8 @@ enum AppTab: String, CaseIterable, Hashable {
 
 /// Screens that can be pushed on any tab.
 enum Route: Hashable {
-    case metric(MetricID)
+    /// `day` nil means the current day.
+    case metric(MetricID, day: LocalDay? = nil)
     case workout(UUID)
     case exercise(String)
     case insights
@@ -50,10 +51,18 @@ final class Router {
     var sheet: AppSheet?
     /// The full-screen workout. Minimising it leaves the session running.
     var showsActiveWorkout = false
-    /// A day requested by a link, consumed by the app model.
+    /// A day requested by a link; the Journal tab consumes it.
     var requestedDay: LocalDay?
 
     func path(for tab: AppTab) -> [Route] { paths[tab] ?? [] }
+    func reset() {
+        tab = .today
+        paths = [:]
+        sheet = nil
+        showsActiveWorkout = false
+        requestedDay = nil
+    }
+
     func push(_ route: Route) { paths[tab, default: []].append(route) }
 
     func open(_ link: DeepLink) {
@@ -61,9 +70,8 @@ final class Router {
         switch link {
         case .tab(let tab): self.tab = tab
         case .metric(let metric, let day):
-            requestedDay = day
             tab = metric == .recovery || metric == .strain || metric == .sleep ? .today : .health
-            paths[tab] = [.metric(metric)]
+            paths[tab] = [.metric(metric, day: day)]
         case .activeWorkout:
             tab = .train
             showsActiveWorkout = true

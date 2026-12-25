@@ -1,0 +1,193 @@
+import Foundation
+import OSLog
+import PulseCore
+import PulseServices
+import UIKit
+import WidgetKit
+
+/// Owns the current object graph and decides between onboarding, loading and the app itself.
+@Observable
+final class AppModel {
+    enum Phase: Equatable {
+        case launching
+        case preparingDemo(Double)
+        case onboarding
+        case ready
+        case failed(String)
+    }
+
+    private static let log = Logger(subsystem: "Pulse", category: "app")
+
+    let preferences: Preferences
+    let router = Router()
+    let notifications: NotificationScheduler
+    private(set) var phase: Phase = .launching
+    private(set) var services: AppServices?
+
+    @ObservationIgnored private let directory: URL
+    @ObservationIgnored private var launchTask: Task<Void, Never>?
+    @ObservationIgnored private var publisher: Task<Void, Never>?
+
+    init(arguments: LaunchArguments = .current) {
+        if arguments.isUITesting {
+            // Tests get their own preferences and files and always start clean.
+            let suite = "pulse.uitests"
+            let defaults = UserDefaults(suiteName: suite) ?? .standard
+            directory = URL.temporaryDirectory.appending(path: "uitests", directoryHint: .isDirectory)
+            if arguments.resetsState {
+                defaults.removePersistentDomain(forName: suite)
+                try? FileManager.default.removeItem(at: directory)
+            }
+            preferences = Preferences(defaults: defaults)
+        } else {
+            directory = URL.applicationSupportDirectory.appending(path: "Pulse", directoryHint: .isDirectory)
+            preferences = Preferences()
+        }
+        if arguments.isDemo {
+            preferences.isDemo = true
+            preferences.hasCompletedOnboarding = true
+        }
+        if let appearance = arguments.appearance { preferences.appearance = appearance }
+        notifications = NotificationScheduler(preferences: preferences)
+        if let link = arguments.link { router.open(link) }
+    }
+
+    /// Safe to call from both the app delegate (background launches) and the first scene.
+    func launch() {
+        guard launchTask == nil else { return }
+        launchTask = Task { await open(isDemo: preferences.isDemo) }
+    }
+
+    func setDemo(_ isDemo: Bool) async {
+        preferences.isDemo = isDemo
+        if isDemo { preferences.hasCompletedOnboarding = true }
+        router.reset()
+        await open(isDemo: isDemo)
+    }
+
+    func finishOnboarding() {
+        preferences.hasCompletedOnboarding = true
+        phase = .ready
+        Task { await services?.health.sync() }
+    }
+
+    func retry() { launchTask = Task { await open(isDemo: preferences.isDemo) } }
+
+    func deleteEverything() async throws {
+        try await services?.deleteEverything()
+        notifications.cancelAll()
+        preferences.reset()
+        router.reset()
+        WidgetCenter.shared.reloadAllTimelines()
+        await open(isDemo: false)
+    }
+
+    func becameActive() async {
+        guard let services, phase == .ready else { return }
+        if !services.isDemo { try? await services.database.noteTimeZone(.current, at: services.now()) }
+        await services.history.refreshClock()
+        await services.health.sync()
+        try? await services.coordinator.refresh()
+        await notifications.reschedule(history: services.history)
+    }
+
+    /// Runs inside a short background assertion, so the last readings are on disk before iOS suspends the app.
+    func enteredBackground() {
+        guard let services else { return }
+        var assertion = UIBackgroundTaskIdentifier.invalid
+        let end: @MainActor @Sendable () -> Void = {
+            if assertion != .invalid { UIApplication.shared.endBackgroundTask(assertion) }
+            assertion = .invalid
+        }
+        assertion = UIApplication.shared.beginBackgroundTask(expirationHandler: end)
+        Task {
+            await services.recorder.flush()
+            await services.workouts.persist()
+            publishWidgets()
+            await notifications.reschedule(history: services.history)
+            end()
+        }
+    }
+
+    private func open(isDemo: Bool) async {
+        phase = isDemo ? .preparingDemo(0) : .launching
+        publisher?.cancel()
+        if let services { await services.stop() }
+        services = nil
+        do {
+            let services = try AppServices(isDemo: isDemo, directory: directory, preferences: preferences)
+            try await services.start { [weak self] fraction in
+                Task { @MainActor in
+                    guard let self, case .preparingDemo(let shown) = self.phase, fraction > shown else { return }
+                    self.phase = .preparingDemo(fraction)
+                }
+            }
+            self.services = services
+            await services.connectDemoSensor()
+            phase = preferences.hasCompletedOnboarding ? .ready : .onboarding
+            watchForWidgets(services.history)
+            if let days = preferences.rawRetentionDays, !isDemo {
+                try await services.database.trimRawData(olderThan: days, now: services.now())
+            }
+        } catch {
+            Self.log.error("Could not open: \(error.localizedDescription, privacy: .public)")
+            phase = .failed("Your data could not be opened. Nothing has been deleted. Try again, or restart your iPhone if this keeps happening.")
+        }
+    }
+
+    // MARK: - Widgets
+
+    private func watchForWidgets(_ history: HistoryStore) {
+        publisher = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.publishWidgets()
+                await withCheckedContinuation { continuation in
+                    withObservationTracking { _ = history.revision } onChange: { continuation.resume() }
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    private func publishWidgets() {
+        guard let services, preferences.hasCompletedOnboarding else { return }
+        let snapshot = WidgetSnapshot(history: services.history, isDemo: services.isDemo,
+                                      showsOnLockScreen: preferences.showsHealthOnLockScreen)
+        guard var previous = WidgetSnapshotStore.read() else { return save(snapshot) }
+        previous.updatedAt = snapshot.updatedAt
+        if previous != snapshot { save(snapshot) }
+    }
+
+    private func save(_ snapshot: WidgetSnapshot) {
+        do {
+            try WidgetSnapshotStore.write(snapshot)
+            WidgetCenter.shared.reloadAllTimelines()
+        } catch {
+            Self.log.error("Widget snapshot failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}
+
+/// Command-line switches for the Demo scheme and for UI tests.
+struct LaunchArguments {
+    var isDemo = false
+    var isUITesting = false
+    var resetsState = false
+    var appearance: Appearance?
+    var link: DeepLink?
+
+    static var current: LaunchArguments { LaunchArguments(ProcessInfo.processInfo.arguments) }
+
+    init(_ arguments: [String]) {
+        isDemo = arguments.contains("-demo")
+        #if DEBUG
+        isUITesting = arguments.contains("-uiTesting")
+        resetsState = arguments.contains("-resetState")
+        func value(_ name: String) -> String? {
+            arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        }
+        appearance = value("-appearance").flatMap(Appearance.init)
+        link = value("-open").flatMap(URL.init(string:)).flatMap(DeepLink.init)
+        #endif
+    }
+}

@@ -1,0 +1,163 @@
+import Foundation
+import PulseCore
+import PulseStore
+import Testing
+
+private func segment(
+    _ id: String, _ start: Double, _ end: Double, _ stage: SleepStage,
+    _ source: SourceID = .manual
+) -> SleepSegment {
+    .init(
+        externalID: id, stage: stage, start: epoch.addingTimeInterval(start * 60), end: epoch.addingTimeInterval(end * 60),
+        sourceID: source, timeZoneIdentifier: "UTC")
+}
+
+@Test func rebuildAndEdit() async throws {
+    let db = try PulseDatabase.inMemory()
+    let raw = [
+        segment("bed", 600, 650, .inBed), segment("bed2", 640, 680, .inBed), segment("a", 605, 620, .deep),
+        segment("b", 620, 665, .rem),
+    ]
+    try await db.importSleep(segments: raw)
+    let original = try #require(try await db.sleepSessions(in: window).first)
+    #expect(
+        original.isNap && original.hasInBedTimes && original.interval.duration == 4800 && original.asleepDuration == 3600)
+    try await db.importSleep(segments: [], deleting: ["b"])
+    var edited = try #require(try await db.sleepSessions(in: window).first)
+    #expect(edited.id == original.id && edited.asleepDuration == 900)
+    edited.isUserEdited = true
+    edited.isNap = false
+    try await db.upsert(sleep: edited)
+    try await db.importSleep(segments: raw)
+    #expect(try await db.sleepSessions(in: window) == [edited])
+}
+
+@Test func stagedSourceAndUserWin() async throws {
+    let db = try PulseDatabase.inMemory()
+    let watch = SourceID("watch")
+    try await db.importSleep(segments: [
+        segment("manual", 0, 300, .asleepUnspecified), segment("watch", 1, 299, .deep, watch),
+    ])
+    #expect(try await db.sleepSessions(endingIn: window, priority: .init()).map(\.sourceID) == [watch])
+    let edited = SleepSession(
+        start: epoch, end: epoch.addingTimeInterval(7200), origin: .manual, sourceID: .manual,
+        timeZoneIdentifier: "UTC", isUserEdited: true)
+    try await db.upsert(sleep: edited)
+    #expect(try await db.sleepSessions(endingIn: window, priority: .init()) == [edited])
+    #expect(try await db.sleepIntervals(overlapping: window) == [edited.interval])
+}
+
+@Test func splitAtDeletedBridge() async throws {
+    let db = try PulseDatabase.inMemory()
+    try await db.importSleep(segments: [
+        segment("a", 0, 30, .core), segment("b", 90, 100, .awake), segment("c", 160, 180, .deep),
+    ])
+    #expect(try await db.sleepSessions(in: window).count == 1)
+    try await db.importSleep(segments: [], deleting: ["b"])
+    #expect(try await db.sleepSessions(in: window).count == 2)
+}
+
+@Test func midnightDSTAndTravel() async throws {
+    let db = try PulseDatabase.inMemory()
+    let ny = try #require(TimeZone(identifier: "America/New_York"))
+    let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
+    let start = try Date("2024-03-10T04:00:00Z", strategy: .iso8601)
+    let end = try Date("2024-03-10T12:00:00Z", strategy: .iso8601)
+    try await db.recordTimeZone(ny, at: start)
+    try await db.recordTimeZone(tokyo, at: try Date("2024-03-11T12:00:00Z", strategy: .iso8601))
+    try await db.upsert(
+        sleep: .init(start: start, end: end, origin: .manual, sourceID: .manual, timeZoneIdentifier: ny.identifier))
+    let clock = try await db.timeZoneTimeline()
+    let wake = try #require(LocalDay("2024-03-10"))
+    #expect(clock.interval(for: wake).duration == 23 * 3600)
+    #expect(try await db.sleepSessions(endingIn: clock.interval(for: wake)).count == 1)
+    #expect(try await db.dirtyDays().map(\.day) == [wake - 1, wake])
+    let travel = try Date("2024-03-11T14:00:00Z", strategy: .iso8601)
+    try await db.upsert(
+        sleep: .init(
+            start: travel, end: travel.addingTimeInterval(3 * 3600), origin: .manual,
+            sourceID: .manual, timeZoneIdentifier: tokyo.identifier))
+    #expect(try await db.dirtyDays().map(\.day) == [wake - 1, wake, wake + 1, wake + 2])
+}
+
+@Test func workoutsSetsAndExportEcho() async throws {
+    let db = try PulseDatabase.inMemory()
+    func workout(_ origin: WorkoutOrigin, _ offset: Double, _ external: String?) -> Workout {
+        Workout(
+            activity: origin == .tracked ? .outdoorRun : .indoorRun, start: epoch.addingTimeInterval(offset),
+            end: epoch.addingTimeInterval(offset + 1000), timeZoneIdentifier: "UTC", origin: origin, sourceID: .manual,
+            externalID: external, exportedHealthKitID: origin == .tracked ? "echo" : nil)
+    }
+    let tracked = workout(.tracked, 0, nil)
+    let duplicate = workout(.imported, 300, "other")
+    let echo = workout(.imported, 5000, "echo")
+    try await db.save(workout: tracked)
+    try await db.commitImport(.init(key: "workouts", anchor: Data(), workouts: [duplicate, echo]))
+    #expect(try await db.workout(id: echo.id) == nil)
+    #expect(try await db.workouts(in: window) == [tracked])
+    for item in [tracked, duplicate] {
+        try await db.save(
+            sets: [
+                .init(workoutID: item.id, exerciseID: "bench-press", exerciseOrder: 0, setOrder: 0, completedAt: item.start),
+                .init(workoutID: item.id, exerciseID: "bench-press", exerciseOrder: 0, setOrder: 1),
+            ], for: item.id)
+    }
+    #expect(try await db.sets(in: window).map(\.workoutID) == [tracked.id])
+    #expect(try await db.allCompletedSets(exerciseID: "bench-press").count == 1)
+    try await db.deleteWorkout(id: tracked.id)
+    #expect(try await db.workouts(in: window) == [duplicate])
+    #expect(try await db.sets(for: tracked.id).isEmpty)
+}
+
+@Test func stagePrecedenceAndBedBounds() async throws {
+    let db = try PulseDatabase.inMemory()
+    try await db.importSleep(segments: [
+        segment("bed", 10, 100, .inBed), segment("sleep", 0, 105, .asleepUnspecified),
+        segment("deep", 20, 45, .deep), segment("awake", 30, 35, .awake),
+    ])
+    let value = try #require(try await db.sleepSessions(in: window).first)
+    #expect(value.start == epoch.addingTimeInterval(600))
+    #expect(value.interval.duration == 90 * 60)
+    let duration = try #require(value.asleepDuration)
+    #expect(duration == 5100.0)
+    #expect(value.duration(of: .deep) == 20 * 60)
+    #expect(zip(value.stages, value.stages.dropFirst()).allSatisfy { $0.end <= $1.start })
+}
+
+@Test func explicitSleepOrderBeatsStages() async throws {
+    let db = try PulseDatabase.inMemory()
+    let start = Date(timeIntervalSince1970: 1_780_000_000)
+    let watch = DataSource(id: SourceID("w"), kind: .appleWatch, name: "Watch")
+    let garmin = DataSource(id: SourceID("g"), kind: .garmin, name: "Garmin")
+    for source in [watch, garmin] { try await db.upsert(source: source) }
+    func segment(_ id: String, _ stage: SleepStage, _ source: DataSource) -> SleepSegment {
+        SleepSegment(
+            externalID: id, stage: stage, start: start, end: start.addingTimeInterval(20_000), sourceID: source.id,
+            timeZoneIdentifier: "GMT")
+    }
+    try await db.importSleep(segments: [segment("a", .deep, watch), segment("b", .asleepUnspecified, garmin)])
+    let span = DateInterval(start: start, duration: 30_000)
+    #expect(try await db.sleepSessions(endingIn: span, priority: SourcePriority()).map(\.sourceID) == [watch.id])
+    let preferred = SourcePriority(sleepOrder: [.garmin])
+    #expect(try await db.sleepSessions(endingIn: span, priority: preferred).map(\.sourceID) == [garmin.id])
+}
+
+@Test func importOnlyRebuildsNearbyNights() async throws {
+    let db = try PulseDatabase.inMemory()
+    let start = Date(timeIntervalSince1970: 1_780_000_000)
+    let span = DateInterval(start: start.addingTimeInterval(-1), duration: 11 * 86_400)
+    func night(_ index: Int, _ part: String, _ offset: Double, _ length: Double) -> SleepSegment {
+        let begin = start.addingTimeInterval(Double(index) * 86_400 + offset)
+        return SleepSegment(
+            externalID: "\(index)\(part)", stage: .core, start: begin, end: begin.addingTimeInterval(length),
+            sourceID: SourceID("s"), timeZoneIdentifier: "GMT")
+    }
+    try await db.importSleep(segments: (0..<10).map { night($0, "a", 0, 10_000) })
+    // A later page continues night 4 and must extend it without touching the others.
+    try await db.importSleep(segments: [night(4, "b", 10_000, 5_000)])
+    let sessions = try await db.sleepSessions(in: span)
+    #expect(sessions.count == 10)
+    #expect(sessions.filter { $0.interval.duration == 15_000 }.count == 1)
+    try await db.importSleep(segments: [], deleting: ["4a", "4b"])
+    #expect(try await db.sleepSessions(in: span).count == 9)
+}

@@ -1,0 +1,82 @@
+import Foundation
+import PulseCore
+import PulseDevices
+import PulseServices
+import PulseStore
+
+/// One complete object graph. The user's own data and the demo each get their own, with separate files,
+/// so nothing simulated can ever reach a real record.
+final class AppServices {
+    let isDemo: Bool
+    let database: PulseDatabase
+    let databaseURL: URL
+    let coordinator: RollupCoordinator
+    let refresher: SummaryRefresher
+    let provider: any WearableProvider
+    let recorder: RecordingService
+    let history: HistoryStore
+    let live: LiveMonitor
+    let health: HealthController
+    let workouts: WorkoutController
+    let preferences: Preferences
+    let now: () -> Date
+
+    init(isDemo: Bool, directory: URL, preferences: Preferences) throws {
+        self.isDemo = isDemo
+        self.preferences = preferences
+        now = { Date() }
+        databaseURL = directory.appending(path: isDemo ? "demo.sqlite" : "pulse.sqlite")
+        let database = try PulseDatabase(url: databaseURL)
+        self.database = database
+        coordinator = RollupCoordinator(database: database)
+        refresher = SummaryRefresher(database: database, coordinator: coordinator)
+        provider = isDemo ? SimulatedWearableProvider(scenario: .steady, seed: 11) : BluetoothWearableProvider()
+        recorder = RecordingService(database: database, provider: provider)
+        history = HistoryStore(database: database, now: now)
+        live = LiveMonitor(provider: provider)
+        // The demo graph has no way to reach Apple Health at all.
+        health = HealthController(database: database, preferences: preferences, isDemo: isDemo)
+        workouts = WorkoutController(database: database, live: live, history: history, health: health, preferences: preferences, isDemo: isDemo)
+    }
+
+    /// Opens the store for reading first, then starts everything that writes.
+    func start(progress: @escaping @Sendable (Double) -> Void) async throws {
+        if isDemo {
+            try await DemoSeeder(database: database).seedIfNeeded { progress($0 * 0.4) }
+            try await coordinator.refresh { progress(0.4 + $0 * 0.6) }
+        } else {
+            try await database.noteTimeZone(.current, at: now())
+        }
+        await history.start()
+        await refresher.start()
+        live.start()
+        await recorder.start()
+        await workouts.restore()
+        if !isDemo {
+            Task { [coordinator] in try? await coordinator.refresh() }
+            await health.start()
+        }
+    }
+
+    func stop() async {
+        await recorder.stop()
+        await provider.disconnect()
+        await refresher.stop()
+        await health.stop()
+    }
+
+    /// The simulated sensor connects by itself so that live screens have something to show.
+    func connectDemoSensor() async {
+        guard isDemo, let simulator = provider as? SimulatedWearableProvider else { return }
+        await simulator.connect(to: simulator.deviceID)
+    }
+
+    /// Removes everything recorded or derived on this iPhone, including what widgets show.
+    func deleteEverything() async throws {
+        await provider.disconnect()
+        for device in history.devices { await provider.forget(device.id) }
+        try await database.deleteEverything()
+        try await database.noteTimeZone(.current, at: now())
+        WidgetSnapshotStore.delete()
+    }
+}
