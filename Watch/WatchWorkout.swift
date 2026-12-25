@@ -199,7 +199,7 @@ final class WatchWorkout {
         guard let session, let builder else { return }
         phase = .saving
         await route?.stop()
-        var saved: HKWorkout?
+        var saved: HKWorkout?, isSaved = false
         if isDiscarding {
             builder.discardWorkout()
         } else {
@@ -208,17 +208,19 @@ final class WatchWorkout {
                 if activity == .padel { metadata[HKMetadataKeyWorkoutBrandName] = activity.title }
                 try await builder.addMetadata(metadata)
                 try await builder.endCollection(at: end)
+                // Without an error it is saved, even if the watch is locked and hands out no workout.
                 saved = try await builder.finishWorkout()
+                isSaved = true
             } catch { Self.log.error("Could not save: \(error.localizedDescription, privacy: .public)") }
             // Before the session ends, which also closes the link to the iPhone.
-            if isMirroring, let data = (saved.map { .saved($0.uuid) } ?? WatchMessage.notSaved).data {
+            if isMirroring, let data = (isSaved ? WatchMessage.saved(saved?.uuid) : .notSaved).data {
                 try? await session.sendToRemoteWorkoutSession(data: data)
             }
         }
         let perMinute = HKUnit.count().unitDivided(by: .minute())
         let summary = Summary(activity: activity, duration: saved?.duration ?? builder.elapsedTime(at: end),
                               averageHeartRate: saved?.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: perMinute),
-                              distance: distance, energy: energy, isSaved: saved != nil, isOnPhone: isJoined)
+                              distance: distance, energy: energy, isSaved: isSaved, isOnPhone: isJoined)
         let wasDiscarded = isDiscarding
         session.end()
         reset()

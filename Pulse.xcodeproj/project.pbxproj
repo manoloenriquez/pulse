@@ -90,6 +90,7 @@
 		93E10DD53D9FE96CF857EB27 /* WatchLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CECC397785B193FF16458FD /* WatchLinkTests.swift */; };
 		97986611AD0D10FA0FC44B66 /* TrendsMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B165A1CA3841A703ABCB85 /* TrendsMath.swift */; };
 		99B1615DF04FBAB2F1795DBB /* DataSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D820EE9A2E1B044A69E98E60 /* DataSettings.swift */; };
+		9BCBFE43A1C4208535C9DB6B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C87AB45F0558C879D6A0987A /* PrivacyInfo.xcprivacy */; };
 		9D5BD09172AAD1B0E1BD6271 /* SimulatedLocationSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25F5DD7C92C35901CCE6435 /* SimulatedLocationSource.swift */; };
 		9DEAC6F6B54B7F287FC345A7 /* InsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12DC2C6F857EB4BB19CFF7F /* InsightsView.swift */; };
 		9EC105C1D685D4CB1DD94F90 /* WorkoutEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C8A1DC6E3EB178C62FBA8F9 /* WorkoutEditorView.swift */; };
@@ -146,6 +147,7 @@
 		EAC27127DACF776F65C2DA01 /* TrainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41809B7B65D0F464F5906A94 /* TrainTests.swift */; };
 		EACE9CBEB97038B976FC39A3 /* PulseWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9EB175B708FA8903888C60A1 /* PulseWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		EB09568AA36ADF6C4652A0AC /* AppServicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 333F39665BDB21D4866DF7A8 /* AppServicesTests.swift */; };
+		ECB9A12B3412A81F14800B44 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 12E8217E6BFF4A10EE4CEA6E /* PrivacyInfo.xcprivacy */; };
 		EE1DEDBEA7A7FEE2B224C020 /* WorkoutActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26411E4BCE331335A8306DC0 /* WorkoutActivityAttributes.swift */; };
 		EECF5CA7A0210055E30591C8 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B584F608D14815D89EEFE923 /* TodayView.swift */; };
 		F018D2694819A833B5DC3FC6 /* ReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 911D21951019510B5433E0F6 /* ReportView.swift */; };
@@ -228,6 +230,7 @@
 		0AEE9CD05DD0A6FAA15E6014 /* PulseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseApp.swift; sourceTree = "<group>"; };
 		0EEF346D1A5F99B6D75474EC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		101F27298CF8900E46CC4ABC /* TrainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainView.swift; sourceTree = "<group>"; };
+		12E8217E6BFF4A10EE4CEA6E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		13FEF2D2118D74C3572DF349 /* Pulse.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Pulse.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		144896A75016F854DFCE668E /* ManageQuestionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManageQuestionsView.swift; sourceTree = "<group>"; };
 		15C4DB28EB96B74117076613 /* RangeBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RangeBar.swift; sourceTree = "<group>"; };
@@ -342,6 +345,7 @@
 		B9ABB463A71B6E1CAF0C9D08 /* JournalForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalForm.swift; sourceTree = "<group>"; };
 		C2360C55834F0A41A679CECF /* LoadDetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadDetailViews.swift; sourceTree = "<group>"; };
 		C25F5DD7C92C35901CCE6435 /* SimulatedLocationSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatedLocationSource.swift; sourceTree = "<group>"; };
+		C87AB45F0558C879D6A0987A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		CC08E1DD5250DBB9C5DCDEB2 /* WorkoutLocationSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutLocationSource.swift; sourceTree = "<group>"; };
 		D0AE5E25194558D68B33915D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		D36F3EBF32C5D3BA786F65C9 /* WorkoutLiveActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutLiveActivityController.swift; sourceTree = "<group>"; };
@@ -535,6 +539,7 @@
 		62AAEFE4DA2EA82D89A3A058 /* Widgets */ = {
 			isa = PBXGroup;
 			children = (
+				12E8217E6BFF4A10EE4CEA6E /* PrivacyInfo.xcprivacy */,
 				41D87D181E99C4F9701FB929 /* PulseWidgetBundle.swift */,
 				6D1236F901385C152B21BA0F /* ScoreWidgets.swift */,
 				9D81149F2CD28ECD78AF8A0A /* SnapshotProvider.swift */,
@@ -718,6 +723,7 @@
 			isa = PBXGroup;
 			children = (
 				ED2EC18DC3DC9BE15E06A5C3 /* Assets.xcassets */,
+				C87AB45F0558C879D6A0987A /* PrivacyInfo.xcprivacy */,
 				AE010243610D91855EE6C943 /* PulseWatchApp.swift */,
 				FE3D96C79C7288274FF5DC85 /* WatchViews.swift */,
 				AC198EFED7B28D9D91F0E91D /* WatchWorkout.swift */,
@@ -927,6 +933,7 @@
 			buildConfigurationList = B3683676DAFA9B667EA64C01 /* Build configuration list for PBXNativeTarget "PulseWidgets" */;
 			buildPhases = (
 				AEB54D8B38FA64F1969F1F1D /* Sources */,
+				A3C00E161B8B10BAFB63E07E /* Resources */,
 			);
 			buildRules = (
 			);
@@ -1022,6 +1029,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				29C20311A32EC88B035A13C5 /* Assets.xcassets in Resources */,
+				9BCBFE43A1C4208535C9DB6B /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A3C00E161B8B10BAFB63E07E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ECB9A12B3412A81F14800B44 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

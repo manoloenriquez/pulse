@@ -7,6 +7,9 @@ short-circuits before the availability check and never creates a store. There is
 
 - Call `HealthController.connect()` from the user's Connect action. It asks to read the supported
   types, workout routes and workout distance statistics. It never asks to write.
+- iOS 27 adds a question about how far back Pulse may read. Choose all recorded data for history; with the past 30 days,
+  older records look as if they did not exist. HealthKit does not tell the app which was chosen.
+- Types that a new version reads for the first time are offered once in Train and under Settings. Nothing asks by itself.
 - Call `enableExport()` when the user turns on workout export. Only then does Pulse ask to save
   workouts, routes, distance and active energy, so nobody grants write access they did not ask for.
 - Bind to `status`, `lastSync`, `lastReport`, `emptyMessage` and `exportError`. Show `emptyMessage`
@@ -42,10 +45,10 @@ device zone. PulseStore builds sessions. A heartbeat gap starts a fresh recordin
 run uses the series UUID, later runs use numbered suffixes. The checkpoint keeps the largest
 run count so one series deletion can remove all its runs without a separate index.
 
-Watch product types take precedence. Other sources use the exact bundle identifiers
-`com.garmin.connect.mobile` and `com.whoop.iphone` from Apple's [Garmin Connect lookup](https://itunes.apple.com/lookup?id=583446403)
-and [WHOOP catalog search](https://itunes.apple.com/search?term=whoop&entity=software&country=us).
-All other apps retain their own bundle and product under the generic Apple Health kind.
+Watch product types take precedence. Other sources are recognised by the exact bundle identifiers of the brands' iPhone apps, as
+Apple's App Store catalogue lists them (`SourceKind.writing(bundle:product:)`, for example the
+[Garmin Connect lookup](https://itunes.apple.com/lookup?id=583446403)). All other apps retain their own bundle and product under
+the generic Apple Health kind. Sources stored by an older version are recognised again at every launch.
 
 ### Cumulative quantities
 
@@ -63,6 +66,10 @@ restarts at its actual midnight. The replacement and clearing its pending range 
 transactions. A crash between them replays the same replacement safely.
 
 ## Workouts
+
+A workout's own statistics fill its details: cadence, power, speed, strokes, flights climbed and laps, each only where the activity
+has a use for it. The activity a watch app wrote is read from Pulse's own metadata key where Apple Health has no exact kind.
+Rows of the first version are read a second time in a separate pass, which changes nothing the user edited.
 
 Imported workouts use the HealthKit UUID as both local ID and external ID. Pulse skips its
 own source. PulseStore also rejects external IDs matching an exported workout. Workout
@@ -83,6 +90,21 @@ permissions. A stable sync identifier and version protect retries, including a c
 the local exported UUID was saved. A locked export retries on activation while the controller
 is alive. After termination, submitting the same saved workout again is safe.
 
+## The watch
+
+The watch app owns an `HKWorkoutSession` with its `HKLiveWorkoutBuilder` and mirrors the session to the iPhone
+(`startMirroringToCompanionDevice`). `WatchLink` receives it. The handler is set at every launch, because a mirrored session
+is offered only once and may start Pulse in the background.
+
+- Pause, continue and end travel as the state of the shared session. Heart rate and a few notes travel as `WatchMessage`.
+- The iPhone joins if its own workout has the same Apple Health activity type. It then keeps the record; the watch saves to Apple
+  Health. The record is marked `watch` until the watch reports the identifier of the saved workout, so it is never written twice
+  and its copy is not imported. If the watch could not save, the mark is removed and the iPhone's own export applies.
+- The watch copy is a different source than the iPhone app, so an unjoined workout is imported like any other.
+- watchOS reports a started link even when the iPhone is out of reach. Only a message that arrives proves the link, so the
+  watch keeps trying every 30 seconds.
+- The watch asks for its own permission, on the watch, at the first workout.
+
 ## Verification
 
 Run `swift test --filter Health` from `Packages/PulseServices`. Regenerate with `xcodegen generate`
@@ -95,3 +117,4 @@ and build the Pulse scheme for a generic iOS Simulator. On a signed iPhone, chec
 4. Test background changes, lock, unlock, relaunch and disconnect. Confirm local history remains.
 5. Export one recorded workout twice. Check for a single workout, route and energy entry,
    then verify that syncing adds no Pulse copies. Repeat with export off and in demo mode.
+6. With an Apple Watch, work through part 11 of [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md).

@@ -12,8 +12,8 @@ nonisolated enum WatchMessage: Codable, Sendable, Hashable {
     // From the watch.
     case recording(ActivityType, start: Date)
     case readings([Reading])
-    /// The watch saved the workout to Apple Health under this identifier.
-    case saved(UUID)
+    /// The watch saved the workout to Apple Health. A locked watch does not tell under which identifier.
+    case saved(UUID?)
     case notSaved
 
     // From the iPhone.

@@ -13,6 +13,7 @@ PulseServices ── orchestration: rollups, recording, HealthKit sync logic, wo
    ├── PulseDevices ── BLE parsing, connection state machine, providers, simulator, diagnostics
    └── PulseCore ───── domain types and time handling; no dependencies
 PulseWidgets.appex ── reads a small snapshot file in the App Group, never the database
+PulseWatch.app ────── runs a workout on the watch and mirrors it. Uses PulseCore and WatchShared, has no database
 ```
 
 `PulseMetrics`, `PulseStore` and `PulseDevices` depend only on `PulseCore` and never on each other.
@@ -67,6 +68,17 @@ PulseWidgets.appex ── reads a small snapshot file in the App Group, never th
     earlier session waits for that decision, no other workout can start.
 15. **Importing a workout again** keeps the title, notes, effort and activity the user set; times and measurements
     follow the source.
+16. **Any wearable, three local ways in.** Apple Health, the standard Bluetooth service and workout files. Brands are recognised
+    from the app that wrote to Apple Health and get a name and a rank, no special code. No vendor clouds: they need a secret or a
+    contract that an app without a server cannot hold.
+17. **An activity is described by data.** `ActivityProfile` says whether it has a route, how speed is shown, which limits the
+    position obeys and which values it can hold. Screens, tracking, Apple Health and files read the profile. Extra values live in
+    `Workout.details`, typed by `WorkoutMetric`. An unknown activity or brand from a newer version reads as the general one.
+18. **Workout files.** `WorkoutFile` decodes FIT, TCX, GPX, ZIP and gzip with fixed limits on size, count and nesting, and without a
+    dependency. A file that matches a workout Pulse already shows completes it; otherwise it becomes an import of its own.
+19. **The watch owns its workout.** The session runs on the watch and is mirrored with HealthKit; there is no other background
+    technique. One side keeps the record: the iPhone if it takes part, otherwise Apple Health. `LinkedWearableProvider` presents the
+    watch as one more live source, behind a Bluetooth sensor that is already sending.
 
 ## Package API contracts
 
@@ -147,4 +159,5 @@ public protocol WearableProvider: Sendable {
 ```
 
 `BluetoothWearableProvider` (CoreBluetooth) and `SimulatedWearableProvider` (deterministic replay)
-drive the *same* `ConnectionMachine` and parser. The simulator emits real GATT payload bytes.
+drive the *same* `ConnectionMachine` and parser. The simulator emits real GATT payload bytes. `LinkedWearableProvider` wraps
+the Bluetooth provider and adds a device that sends heart rate by another route.

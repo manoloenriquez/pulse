@@ -24,6 +24,8 @@ not the file; the file is protected by iOS.
 - Your own iPhone backups (iCloud or computer) include Pulse, as for any app.
 - Opening a map of a route makes Apple Maps load map images for that area.
 - Workouts you record, with their energy and distance, to Apple Health, only if you turn that on.
+- Workouts you record with Pulse on an Apple Watch are saved to Apple Health, as by every workout app on the watch. During the
+  workout your heart rate travels from the watch to your own iPhone over Apple's encrypted link.
 
 ## Permissions
 
@@ -32,9 +34,16 @@ not the file; the file is protected by iOS.
 | Bluetooth | When you first search for a sensor | No live sensor. Everything else works |
 | Apple Health, reading | When you choose Apple Health | Use a sensor or enter values yourself. iOS never tells Pulse what you refused |
 | Apple Health, writing workouts | Separately, when you turn on saving workouts | Workouts stay in Pulse |
-| Location while using | When you start an outdoor workout with a route | The workout records without a map |
+| Location while using | When you start an outdoor workout with a route, on the iPhone or on the watch | The workout records without a map |
+| Motion | When you finish a run, walk or hike | No steps or cadence. Distance on a treadmill is what you type |
+| Apple Health on the watch | At the first workout on the watch | The watch app cannot record |
 | Notifications | When you turn on a reminder | No reminders |
 | Face ID | When you turn on the lock | Passcode |
+
+## Workout files
+
+Pulse reads the FIT, TCX and GPX files you choose or open in it. Files handed over by another app are copied by iOS into Pulse's
+inbox and deleted after reading. Names, serial numbers and account details in them are not stored.
 
 ## On screen
 
@@ -59,5 +68,5 @@ of a route. Forgetting a sensor can also delete everything it recorded.
 
 ## For developers
 
-`Pulse/PrivacyInfo.xcprivacy` declares no tracking and no collected data. Do not add analytics, crash reporters
+The privacy manifests of the app, the widget and the watch app declare no tracking and no collected data. Do not add analytics, crash reporters
 or remote configuration. Do not log values that come from a sensor, Apple Health, the journal or the profile.

@@ -62,6 +62,24 @@ advice that always shows its reason. No design, copy or asset was taken from eit
 - `completeUntilFirstUserAuthentication` is the strongest file protection that still allows writing while
   the iPhone is locked.
 
+- An Apple Watch does not offer the Bluetooth Heart Rate Service, and WatchConnectivity alone does not keep an app running. A workout
+  session on the watch, mirrored to the iPhone, is the supported way to live heart rate
+  ([WWDC 2025](https://developer.apple.com/videos/play/wwdc2025/322)). Apps without such a session only read what the watch saves to
+  Apple Health, minutes later.
+- Mirroring fails between simulators with "Remote device is unreachable"
+  ([forum](https://developer.apple.com/forums/thread/765469)). Confirmed here with iOS 27.0 and watchOS 27.3: the link reports that
+  it started, then no message arrives.
+
+## Wearables other than WHOOP
+
+- Brand clouds need a client secret or a partner contract. See the sources in
+  [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md#sources).
+- FIT is a documented binary format ([protocol](https://developer.garmin.com/fit/articles/fit-protocol/fit_protocol.html)). Pulse has its own
+  decoder for the messages of an activity; field numbers were checked against Garmin's public
+  [profile](https://github.com/garmin/fit-python-sdk/blob/main/garmin_fit_sdk/profile.py). No SDK code is included.
+- Which sports to add followed from what people record most, for example
+  [Strava's yearly report](https://the5krunner.com/2026/12/01/quick-read-strava-year-in-sport/), and from the kinds Apple Health knows.
+
 ## Physiology
 
 | Topic | Source | Use |

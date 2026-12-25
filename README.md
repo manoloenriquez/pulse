@@ -4,12 +4,13 @@ Know your normal. Pulse is a native iPhone app for recovery, sleep, strain, trai
 with your own usual range, shows how every number came about, and keeps everything on your iPhone.
 
 - **No account, server, subscription or tracking.** MIT licensed.
-- **Works with** any standard Bluetooth heart rate sensor (a WHOOP that broadcasts heart rate, chest straps,
-  watches in broadcast mode), with Apple Health, or with what you enter yourself.
+- **Works with what you wear.** Apple Watch, Garmin, WHOOP, Oura, Ultrahuman, COROS, Polar and anything else that shares with
+  Apple Health, broadcasts heart rate over Bluetooth or exports FIT, TCX or GPX files. Several at once is fine.
+- **Tracks the sport you do.** More than 40 activities, from runs and lifts on skis to power on the bike, on the iPhone or an Apple Watch.
 - **Honest.** Missing data stays missing. Every score lists its inputs, coverage and confidence.
 
-> Pulse is for general wellness. It is not a medical device. It is independent and not affiliated with WHOOP,
-> Garmin or Apple. Hardware testing has only just begun; see [device compatibility](docs/DEVICE_COMPATIBILITY.md).
+> Pulse is for general wellness. It is not a medical device. It is independent and not affiliated with any
+> of the makers named here. Hardware testing has only just begun; see [device compatibility](docs/DEVICE_COMPATIBILITY.md).
 
 <img src="docs/images/today.jpg" width="160" alt="Today with recovery, sleep and strain">
 <img src="docs/images/sleep.jpg" width="160" alt="A night with its stages">
@@ -40,8 +41,8 @@ Bluetooth does not exist in the simulator, so real sensors need a real iPhone.
    ```
 
    Set `DEVELOPMENT_TEAM` to your team ID (Xcode, Settings, Accounts; or developer.apple.com, Membership) and
-   `PULSE_BUNDLE_PREFIX` to something of your own, such as `com.yourname`. The app, widget and App Group
-   identifiers follow from it.
+   `PULSE_BUNDLE_PREFIX` to something of your own, such as `com.yourname`. The app, widget, watch app and
+   App Group identifiers follow from it.
 2. On the iPhone, turn on Settings, Privacy & Security, Developer Mode, and restart.
 3. Connect the iPhone, open `Pulse.xcodeproj`, choose the **Pulse** scheme and your iPhone, and press Run. Xcode
    registers the identifiers and creates the profiles.
@@ -53,12 +54,24 @@ Bluetooth does not exist in the simulator, so real sensors need a real iPhone.
 
 | Capability | Target | Why |
 | --- | --- | --- |
+| HealthKit | Watch app | Run and save a workout |
+| Background mode: workout processing | Watch app | Keep measuring during a workout with the wrist down |
 | HealthKit, with background delivery | App | Import from Apple Health, optional workout export |
 | App Groups | App and widget | A small file with rounded scores for the widgets |
 | Background modes: Bluetooth, location | App | Record from the sensor while locked; follow a route during a workout you started |
 
 If signing fails because of a capability, open the target's Signing & Capabilities tab, where Xcode names the
 problem. The permissions the app asks for, and when, are listed in [docs/PRIVACY.md](docs/PRIVACY.md).
+
+### Connect your wearable
+
+**Settings > Connect your wearable** explains the steps for each brand. Connect Apple Health first: sleep, HRV and history from
+almost every wearable arrive that way. When iOS asks how far back Pulse may read, choose all recorded data.
+
+### Use an Apple Watch
+
+Install Pulse on the watch from the Watch app on your iPhone. Start a workout on either device. The live link between the two has not
+been tested on real devices yet.
 
 ### Connect a WHOOP
 

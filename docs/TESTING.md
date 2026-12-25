@@ -11,6 +11,7 @@
 | Orchestration | `Packages/PulseServices` | macOS | Rollups, recording, Apple Health sync with a fake source, workouts, demo pipeline |
 | App logic | `PulseTests` | Simulator | Routing, preferences, history, formatting, separation of demo and own data |
 | Whole app | `PulseUITests` | Simulator | Onboarding, navigation, workouts, journal, settings, relaunch, screenshots |
+| Watch app | `PulseWatchUITests` | Watch simulator | Start, live values, pause, finish, saving to Apple Health |
 | Hardware | [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) | Your iPhone | Everything a simulator cannot show |
 
 ## Run
@@ -23,6 +24,17 @@ xcodebuild -project Pulse.xcodeproj -scheme Pulse \
 ```
 
 One suite: add `-only-testing:PulseTests/RoutingTests`.
+
+The watch app has its own scheme. The first run answers the permission questions by itself:
+
+```bash
+xcodebuild -project Pulse.xcodeproj -scheme "Pulse Watch" \
+  -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)' test
+```
+
+HealthKit cannot mirror a workout between simulators ("Remote device is unreachable"). `PulseTests/WatchLinkTests` therefore
+plays the watch. `PulseUITests/WatchLinkTests` checks the real link and is skipped unless `TEST_RUNNER_WATCH=1` is set; run it on an
+iPhone with a paired watch.
 
 ## Screenshots
 
@@ -73,5 +85,5 @@ Energy templates in Instruments. Battery use needs the overnight comparison in
 - Pass the clock in. Tests never depend on today's date.
 - Use an in-memory database, or a temporary folder that the test removes.
 - UI tests launch with `-uiTesting`, which gives them their own preferences and files.
-- The simulator has no Bluetooth, no background relaunch by a sensor, no real location and no paired watch.
+- The simulator has no Bluetooth, no background relaunch by a sensor, no real location and no link to a watch.
   A passing test there says nothing about hardware.

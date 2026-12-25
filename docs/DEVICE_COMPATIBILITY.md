@@ -14,6 +14,26 @@ devices, then update the status here.
 | Not tested | We expect it from the standard, but have no direct evidence. |
 | Unknown | No reliable source found, or sources disagree. |
 
+## Three ways in
+
+Every brand reaches Pulse by one or more of these. All of them work on the iPhone alone, without a vendor account.
+
+| Way | Brings | Works with |
+| --- | --- | --- |
+| Apple Health | Sleep, resting heart rate, HRV, steps, workouts, as far as the brand shares them | Any app that writes to Apple Health |
+| Bluetooth Heart Rate Service | Live heart rate, often heartbeat intervals | Chest straps, WHOOP, watches in broadcast mode |
+| Workout files (FIT, TCX, GPX) | One workout in detail: route, heart rate, power, cadence | Brands that let you export an activity |
+
+An Apple Watch has a fourth: the Pulse app on the watch.
+
+Pulse recognises these brands by the app that wrote to Apple Health: Garmin, WHOOP, Oura, Ultrahuman, COROS, Polar, Suunto,
+Fitbit, Withings, Amazfit, Samsung, Xiaomi, Huawei, RingConn, Circular and Wahoo. Everything else appears under its own name
+as "Apple Health". The brand decides the name and the default rank of a source, nothing else. You can change the order under
+Settings, Data sources. Two wearables can be used at the same time: Pulse picks one per moment and never adds them up.
+
+**None of the brands' cloud interfaces are used.** Oura, WHOOP and Ultrahuman offer them with a client secret, Garmin, COROS and
+Suunto only to approved partners [12]. An app without a server cannot keep a secret, and the data would leave the iPhone.
+
 ## Matrix
 
 | Device | Route into Pulse | Heart rate | R-R intervals | Battery | Stored history | Status |
@@ -25,6 +45,12 @@ devices, then update the status here.
 | Polar H10 | Bluetooth Heart Rate Service | Yes [9] | Yes [9] | Not tested | Not used by Pulse | Documented |
 | Other chest straps | Bluetooth Heart Rate Service | Expected | Depends on the model. Optional in the standard | Depends on the model | Not used by Pulse | Not tested |
 | Apple Watch | Apple Health | Yes | Apple Health stores SDNN, and heartbeat series for some measurements [10] | No | Yes, as saved to Apple Health | Documented |
+| Apple Watch, watchOS 11 or later | Pulse on the watch, during a workout | Yes | No | No | The workout, in Apple Health | The watch app runs in the simulator. The live link to the iPhone is **not tested**: it does not work between simulators |
+| Oura Ring | Oura, then Apple Health | Yes, not live | Not known | No | Sleep, heart rate, workouts and more [13] | Documented |
+| Ultrahuman Ring | Ultrahuman, then Apple Health | Yes, not live | HRV is shared [14] | No | Sources disagree about sleep stages | Reported by others |
+| COROS watches | COROS, then Apple Health; Broadcast Heart Rate; files | Yes, live after turning broadcast on [16] | Not tested | Not tested | What COROS shares [15] | Documented |
+| Polar watches | Polar Flow, then Apple Health; files | Some models share it live | Not tested | Not tested | What Polar Flow shares | Not tested |
+| Other rings and bands | Their app, then Apple Health | Depends on the app | Depends on the app | No | Depends on the app | Not tested |
 
 Pulse never promises a feature because of a device's name. It grants "heartbeat intervals" only after it
 has received plausible intervals, and "live heart rate" only after a valid reading.
@@ -85,7 +111,10 @@ assuming. Expect heart rate only.
 **Everything else, through Apple Health.** In Garmin Connect, allow sharing with Apple Health. According to
 search excerpts of Garmin's article [8]: data is sent only while Garmin Connect is open in the foreground,
 timed activities pass on only their highest and lowest heart rate, and up to two weeks of history is added
-at first. We found no source that says Garmin shares HRV.
+at first. We found no source that says Garmin shares HRV, and other apps report that it does not [17].
+
+**A workout in full detail.** On the Garmin Connect website, export the original file of an activity and open it in Pulse. The
+FIT file holds the route, heart rate, power and cadence that Apple Health does not receive.
 
 ## Chest straps
 
@@ -95,9 +124,22 @@ one Bluetooth connection, so a watch or gym machine can keep Pulse out.
 
 ## Apple Watch
 
-Pulse reads Apple Watch data from Apple Health and does not connect to the watch directly. Apple Health
-delivers HRV as SDNN, while R-R recordings yield RMSSD. These are different measurements, and Pulse never
-mixes them in one baseline.
+Pulse reads sleep, HRV and history from Apple Health. Apple Health delivers HRV as SDNN, while R-R recordings yield RMSSD.
+These are different measurements, and Pulse never mixes them in one baseline.
+
+An Apple Watch does not broadcast heart rate over Bluetooth. For live heart rate Pulse has a small app on the watch. It runs an
+ordinary workout session, saves the workout to Apple Health, and shares the session with the iPhone through Apple's own
+mirroring. Start on either device:
+
+- Started on the iPhone: Pulse opens on the watch, the iPhone keeps the record, and the watch adds heart rate.
+- Started on the watch: the iPhone shows that it is running, and receives the finished workout through Apple Health. This also
+  works without the iPhone nearby.
+
+Swims are not offered on the watch, because they need the water lock and lap detection. The Workout app records them, and they
+arrive through Apple Health.
+
+**Not verified:** the link between watch and iPhone. Apple's mirroring does not work between simulators [18], so it needs two
+real devices. The watch app itself, with simulated heart rate, passes its tests in the simulator.
 
 ## Limits set by iOS
 
@@ -128,5 +170,12 @@ these limits. Pulse does not use it.
 9. [Polar BLE SDK](https://github.com/polarofficial/polar-ble-sdk): product documentation for the H10. Read as a search excerpt.
 10. [Apple, HKHeartbeatSeriesSample](https://developer.apple.com/documentation/healthkit/hkheartbeatseriessample)
 11. [Apple, TN3115: Bluetooth State Restoration app relaunch rules](https://developer.apple.com/documentation/technotes/tn3115-bluetooth-state-restoration-app-relaunch-rules)
+12. Developer pages: [WHOOP](https://developer.whoop.com/docs/developing/oauth), [Oura](https://cloud.ouraring.com/v2/docs), [Ultrahuman](https://www.ultrahuman.com/developers/), [COROS](https://support.coros.com/hc/en-us/articles/53181766856724-Partner-API-Access), [Suunto](https://apizone.suunto.com/faq). Garmin: [DC Rainmaker, October 2026](https://www.dcrainmaker.com/2026/10/garmin-connect-api-revamps-connect-developer.html).
+13. [Oura support, Apple Health](https://support.ouraring.com/hc/en-us/articles/360025438734)
+14. [Ultrahuman, HRV in Apple Health](https://www.ultrahuman.com/blog/how-to-access-your-hrv-data-on-apple-health/). Third parties disagree on sleep stages: [one](https://trainconstant.com/blog/ultrahuman-apple-health), [two](https://askvora.com/wearables/ultrahuman-ring).
+15. [COROS support, connecting Apple Health](https://support.coros.com/hc/en-us/articles/360041549551-Connecting-Apple-Health-with-COROS-App)
+16. [COROS support, broadcasting heart rate](https://support.coros.com/hc/en-us/articles/4416375759508-Using-Virtual-Run)
+17. [Livity](https://livity-app.com/en/blog/connect-garmin-to-apple-health) and [Constant](https://trainconstant.com/blog/garmin-apple-health): other apps' experience, not Garmin's statement.
+18. [Apple developer forum, mirroring sample does not work with simulators](https://developer.apple.com/forums/thread/765469)
 
 Only the issue reports were used from the projects behind sources 1 and 2. Their source code was not read.

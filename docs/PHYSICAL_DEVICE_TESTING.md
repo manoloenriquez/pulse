@@ -1,6 +1,6 @@
 # Physical device testing
 
-A checklist for one iPhone, a WHOOP 5.0 and a Garmin Forerunner 965. The simulator has no Bluetooth, so
+A checklist for one iPhone, a WHOOP 5.0 and a Garmin Forerunner 965, with extra parts for an Apple Watch, skiing and files. The simulator has no Bluetooth, so
 everything here is unproven until you run it. Allow about an hour for parts 1 to 5. The overnight, battery
 and Apple Health tests need separate sessions.
 
@@ -158,6 +158,36 @@ same activity.
 - [ ] 10e. After you finish, the location indicator disappears.
 - [ ] 10f. iPhone battery used: ______ %
 
+## 11. Apple Watch
+
+Needs an Apple Watch with watchOS 11 or later, paired with the iPhone. Nothing here can be checked in a simulator.
+
+1. Install Pulse on the watch (Watch app, Available Apps). Start and finish one short workout on the watch to give permission.
+2. Connect Apple Health in Pulse on the iPhone.
+
+- [ ] 11a. Start a run on the iPhone. Pulse opens on the watch. After how long? ______
+- [ ] 11b. Heart rate from the watch appears on the iPhone. Delay behind the watch: ______
+- [ ] 11c. Pause and continue on the iPhone, then on the watch. Both sides agree each time.
+- [ ] 11d. Finish on the iPhone. The watch stops. Apple Health holds **one** workout, Pulse shows **one**.
+- [ ] 11e. Repeat and finish on the watch. The workout is stored on the iPhone without a tap.
+- [ ] 11f. Discard on the iPhone. Nothing reaches Apple Health.
+- [ ] 11g. Start on the watch with the iPhone in another room, then come back. The Train screen shows the workout. It appears in
+      Pulse after it is finished: ______ minutes.
+- [ ] 11h. Walk out of range for five minutes during a shared workout. Heart rate returns by itself, and the workout is stored once.
+- [ ] 11i. Force quit Pulse on the iPhone during a shared workout, then open it. Both continue.
+- [ ] 11j. Connect a chest strap during a shared workout. Pulse shows the strap.
+- [ ] 11k. Outdoors, the workout in the Fitness app has a route.
+- [ ] 11l. Watch battery used in one hour: ______ %
+
+## 12. Skiing, steps and files
+
+- [ ] 12a. A ski day of at least five runs. Runs counted ______ really skied ______. Descent within 10% of another app.
+- [ ] 12b. Lifts are not counted as distance or speed. Top speed is believable.
+- [ ] 12c. iPhone battery used by the day: ______ %
+- [ ] 12d. A run with the iPhone in a pocket. Steps within 5% of the watch.
+- [ ] 12e. Export the original file of a Garmin activity and open it in Pulse. Time, distance, heart rate and route match.
+- [ ] 12f. Do the same for an activity that is already in Pulse from Apple Health. It is completed, not doubled.
+
 ## Results
 
 Use Pass, Fail or Skipped. Write "Fail" when unsure, and say what you saw.
@@ -178,6 +208,8 @@ Use Pass, Fail or Skipped. Write "Fail" when unsure, and say what you saw.
 | | 8. Forerunner 965 over Bluetooth | | | | |
 | | 9. Garmin through Apple Health | | | | |
 | | 10. GPS workout | | | | |
+| | 11. Apple Watch | | | | |
+| | 12. Skiing, steps and files | | | | |
 
 When a test passes, update the status in [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md) with the date
 and the firmware version. A result applies to that firmware only.

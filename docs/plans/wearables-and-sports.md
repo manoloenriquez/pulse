@@ -51,6 +51,8 @@ and every activity records what matters for that activity.
      identifier of the saved one, so it is neither exported again nor imported back.
    - A workout started on the watch without the iPhone nearby reaches Pulse through Apple Health like any other.
    - Swims are not offered: they need the water lock and lap detection.
+   - A workout started on the watch is only shown on the iPhone while it runs. Recording it on both would leave two records of
+     one workout that differ in every value.
 
 ## Plan review, 25 December 2026
 

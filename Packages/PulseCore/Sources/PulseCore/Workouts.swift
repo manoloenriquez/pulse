@@ -65,8 +65,9 @@ public struct Workout: Hashable, Sendable, Codable, Identifiable {
     }
 
     /// Seconds per metre while moving in the sport's own way: on the slopes only the way down counts.
+    /// A few metres in a whole workout say nothing about speed.
     public var averageRate: Double? {
-        guard let distanceMeters, distanceMeters > 0, activity.profile.rate != nil else { return nil }
+        guard let distanceMeters, distanceMeters >= 10, activity.profile.rate != nil else { return nil }
         let time = activity.profile.isDownhill ? self[.descentTime] : activeDuration
         return time.flatMap { $0 > 0 ? $0 / distanceMeters : nil }
     }

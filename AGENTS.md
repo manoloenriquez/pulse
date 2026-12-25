@@ -8,13 +8,15 @@ Local-first iOS 18+ health and training app. Swift 6, SwiftUI, GRDB. No backend,
 Pulse/            app target: App/ (launch, object graph, routing), DesignSystem/, Features/, Platform/ (iOS-only adapters), Intents/
 Widgets/          widget extension and Live Activity
 Shared/           compiled into the app and the extension
+Watch/            Apple Watch app: one workout session, no database
+WatchShared/      compiled into the app and the watch app: messages, activity mapping
 Packages/
   PulseCore       domain types, time, no dependencies
   PulseMetrics    pure calculations
   PulseStore      SQLite, migrations, backup, export
   PulseDevices    Bluetooth, parser, state machine, simulator
   PulseServices   orchestration: rollups, recording, Apple Health sync, workouts, demo
-PulseTests/  PulseUITests/
+PulseTests/  PulseUITests/  PulseWatchUITests/
 ```
 
 Read first: `docs/ARCHITECTURE.md` (decisions and contracts), `docs/IMPLEMENTATION_STATUS.md` (what is done),
@@ -27,6 +29,7 @@ xcodegen generate                              # after adding, moving or removin
 (cd Packages/PulseMetrics && swift test)       # any package, runs on macOS in seconds
 xcodebuild -project Pulse.xcodeproj -scheme Pulse -destination 'platform=iOS Simulator,name=iPhone 18 Pro' build
 xcodebuild ... test                            # app and UI tests
+xcodebuild ... -scheme "Pulse Watch" -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)' test
 ```
 
 Start with the demo: scheme `Pulse Demo`, or launch argument `-demo`. Debug builds also accept `-uiTesting`
@@ -53,6 +56,9 @@ No environment variables and no secrets. Signing lives in `Config/Local.xcconfig
 - Formula change: tests, `docs/ALGORITHMS.md` and the algorithm version move together.
 - Schema change: a new migration, never an edit to a released one.
 - Demo data lives in its own database and object graph, and has no route to Apple Health.
+- Wearables: Apple Health, the standard Bluetooth service and workout files. No vendor clouds, no code for one brand.
+- A new sport is a case in `ActivityType` with its `ActivityProfile`. Raw values never change.
+- HealthKit cannot mirror a workout between simulators. Test the watch link with the fake in `PulseTests/WatchLinkTests`.
 - WHOOP: the standard Heart Rate Service only. No proprietary protocol, certificates or firmware changes.
 - No health values in logs. No network requests. No new dependencies without a strong reason.
 - Never mark hardware behaviour as verified from a simulator.

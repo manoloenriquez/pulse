@@ -40,7 +40,8 @@ final class WatchLink {
         var pausedAt: Date?
     }
 
-    /// Marks a workout whose copy in Apple Health belongs to the watch, until the watch tells its identifier.
+    /// Marks a workout whose copy in Apple Health belongs to the watch, until the watch tells its identifier. It stays if the
+    /// watch cannot tell: a workout too many in Apple Health would be worse than one whose copy Pulse does not know.
     static let pendingExport = "watch"
     static let device = WearableDevice(id: UUID(uuidString: "5A1C0F0E-3D43-4B0C-9A53-0E9A5C6B7D21") ?? UUID(), name: "Apple Watch", kind: .appleWatch,
                                        capabilities: [.liveHeartRate], reconnectsAutomatically: false)
@@ -151,7 +152,7 @@ final class WatchLink {
             for reading in readings {
                 await provider?.receive(HeartRateSample(timestamp: reading.date, bpm: reading.bpm, sourceID: Self.device.sourceID, origin: .healthKitImport))
             }
-        case .saved(let id): await noteExport(id.uuidString)
+        case .saved(let id): await noteExport(id?.uuidString ?? Self.pendingExport)
         case .notSaved: await noteExport(nil)
         case .joined, .discard: break
         }

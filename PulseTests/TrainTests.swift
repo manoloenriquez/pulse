@@ -51,6 +51,20 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
     return condition()
 }
 
+@MainActor @Suite struct ExtremeNumberTests {
+    @Test func `odd numbers from a file are shown as nothing instead of ending the app`() {
+        let start = Date(timeIntervalSince1970: 1_766_650_000)
+        let workout = Workout(activity: .outdoorRun, start: start, end: start.addingTimeInterval(3600), origin: .imported, distanceMeters: 1e-300)
+        #expect(workout.averageRate == nil)
+        let formatter = MetricFormatter()
+        for value in [1e300, .infinity, .nan, -1] {
+            #expect(formatter.pace(secondsPerMeter: value).value == "–")
+            _ = MetricFormatter.clock(value)
+        }
+        #expect(formatter.pace(secondsPerMeter: 0.3).value == "5:00")
+    }
+}
+
 @MainActor @Suite(.serialized) struct TrainControllerTests {
     @Test func `leaving a data set saves the workout and stops writing to it`() async throws {
         let harness = try Harness()

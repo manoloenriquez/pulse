@@ -169,8 +169,11 @@ struct MetricFormatter {
 
     /// Pace per kilometre or mile, `m:ss`.
     func pace(secondsPerMeter: Double) -> Output {
-        let seconds = Int((secondsPerMeter * (units == .metric ? 1000 : 1609.344)).rounded())
-        return .init(value: "\(seconds / 60):" + String(format: "%02d", seconds % 60), unit: units == .metric ? "/km" : "/mi")
+        let exact = (secondsPerMeter * (units == .metric ? 1000 : 1609.344)).rounded(), unit = units == .metric ? "/km" : "/mi"
+        // Slower than ten hours is standing still, and a number too large for an integer must not end the app.
+        guard (0..<36_000).contains(exact) else { return .init(value: "–", unit: unit) }
+        let seconds = Int(exact)
+        return .init(value: "\(seconds / 60):" + String(format: "%02d", seconds % 60), unit: unit)
     }
 
     func elevation(_ meters: Double) -> Output {
@@ -186,7 +189,7 @@ struct MetricFormatter {
 
     /// "1:02:07" or "12:07".
     static func clock(_ seconds: TimeInterval) -> String {
-        let total = max(0, Int(seconds))
+        let total = seconds.isFinite ? Int(min(max(0, seconds), 1e9)) : 0
         let h = total / 3600, m = total / 60 % 60, s = total % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }

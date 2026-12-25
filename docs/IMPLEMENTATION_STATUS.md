@@ -12,6 +12,8 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 ## Data
 - [~] Bluetooth heart rate sensors (simulated peripheral; a WHOOP 5.0 connects to an iPhone and sends heartbeat intervals, nothing else checked on hardware)
 - [~] Apple Health import and workout export (fake source only, no device)
+- [~] Wearable brands from Apple Health, with names and ranks (bundle identifiers from the App Store catalogue; no brand's data seen yet besides the owner's)
+- [~] Workout files: FIT, TCX, GPX, ZIP (generated recordings only, no file from a real device)
 - [x] Manual sleep, corrections, naps
 - [~] Morning HRV
 
@@ -22,9 +24,13 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 - [x] Sensor, troubleshooting, connection report, simulated sensor situations in the demo
 - [x] Settings
 - [x] Train: cardio, strength, templates, library, history, records, recovery after a relaunch (GPS simulated only)
+- [~] 43 activities with their own data; ski runs and lifts from altitude (generated days only)
+- [x] Guide for connecting each wearable
 - [x] Journal, Trends, insights, reports
 
 ## System
+- [~] Apple Watch app: start, live values, pause, finish, saved to Apple Health (simulator with simulated heart rate)
+- [~] Watch and iPhone sharing one workout (iPhone side tested with a fake watch; the real link has never run)
 - [~] Widgets (Home Screen gallery seen in the simulator; Lock Screen not)
 - [~] Live Activity (seen in the simulator, not on an iPhone)
 - [~] App Intents

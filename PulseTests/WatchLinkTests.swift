@@ -127,6 +127,17 @@ private final class FakeWatch: MirroredWorkout {
         await phone.link.handle(.state(.stopped, .now))
         #expect(phone.services.workouts.session == nil)
         #expect(try await phone.stored().map(\.exportedHealthKitID) == [WatchLink.pendingExport])
+        // Saved while the watch was locked, so without an identifier.
+        await phone.link.handle(.messages([.saved(nil)]))
+        #expect(try await phone.stored().map(\.exportedHealthKitID) == [WatchLink.pendingExport])
+        await phone.services.stop()
+    }
+
+    @Test func `the identifier of the copy in Apple Health is kept`() async throws {
+        let phone = try await Phone()
+        _ = try await phone.join()
+        try await Task.sleep(for: .seconds(1.1))
+        await phone.link.handle(.state(.stopped, .now))
         let id = UUID()
         await phone.link.handle(.messages([.saved(id)]))
         #expect(try await phone.stored().map(\.exportedHealthKitID) == [id.uuidString])

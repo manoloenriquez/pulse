@@ -5,7 +5,8 @@
 This version has only had a first check on one iPhone: a WHOOP 5.0 connects and sends heartbeat intervals, and
 Apple Health connects. Accuracy, overnight recording, range and battery use are not tested. The Bluetooth
 code is tested against a simulated peripheral that sends real packet bytes, and Apple Health sync against a fake
-source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) before relying on it.
+source. The Apple Watch app runs in the simulator, but its live link to the iPhone has never run on real devices.
+Ski runs, step counts and imported files were tested with generated recordings only. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) before relying on it.
 
 ## Sensors
 
@@ -16,6 +17,8 @@ source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) be
 - One sensor records at a time.
 - One lost heart rate notification looks the same as a late one, so two beats that are one apart can count as
   neighbours. A test with one lost beat every five minutes changes a night's HRV by less than one percent.
+- What a brand shares with Apple Health is its own decision and changes without notice. If your wearable shares no HRV, recovery
+  rests on resting heart rate and sleep.
 - A Garmin watch probably sends heart rate without heartbeat intervals, so it gives no HRV over Bluetooth.
 - After a force quit iOS does not restart an app for Bluetooth. You have to open Pulse again.
 
@@ -35,15 +38,30 @@ source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) be
 
 ## Workouts
 
-- Swimming can only be logged afterwards. Pulse has no way to count laps.
-- Treadmill and indoor distance is what you enter. Pulse does not estimate it from motion.
-- Distance and pace come from the iPhone's GPS, not from the watch or band.
+- Swimming can be logged afterwards, imported from Apple Health or read from a file. Pulse has no way to count laps.
+- On a treadmill Pulse offers an estimate from the iPhone's motion sensor. It counts only if you accept it.
+- For workouts recorded on the iPhone, distance and pace come from its GPS, also when a watch or band adds heart rate.
+- Ski runs and lifts are found from altitude. A descent of less than 25 m is not a run, a long flat traverse can be too slow to
+  count as moving, and a gondola without GPS reception leaves out what happened inside.
+- Steps and cadence need the iPhone on your body, and are available for the last seven days only.
+- Power is read from files and from Apple Health. Pulse does not connect to power meters or cadence sensors.
+- Workout files hold up to 64 MB, a ZIP up to 20 workouts. ZIP files are chosen in Train; other apps can hand over FIT, TCX and
+  GPX directly. Calories in files are left out, because most include what your body uses at rest.
 - The exercise library has no videos.
 - When two apps report the same workout, Pulse shows the longer record. It recognises them only if both name the same
   kind of activity.
 
+## Apple Watch
+
+- Workouts only. No recovery, sleep or complications on the watch, and no swims.
+- A workout started on the watch reaches the iPhone through Apple Health when it is finished, so its detail in Pulse is what
+  Apple Health keeps.
+- A workout is matched with the one on the iPhone only if both are of the same kind for Apple Health.
+- If the link breaks before the watch reports that it saved, Pulse on the iPhone does not write its own copy to Apple Health.
+
 ## Apple Health
 
+- On iOS 27 you also choose how far back an app may read. With "Past 30 Days" older history never reaches Pulse.
 - iOS never reveals that reading was refused. Pulse can only say that nothing readable was found.
 - The first import covers 400 days, and 90 days of detailed heart rate.
 - Routes that another app attaches to a workout later, without changing the workout, are not picked up.
@@ -53,7 +71,7 @@ source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) be
 
 ## App
 
-- iPhone in portrait only. There is no Apple Watch app and no iPad layout.
+- iPhone in portrait only. There is no iPad layout.
 - English only.
 - Backups are not encrypted.
 - No synchronisation between devices. Move data with a backup.

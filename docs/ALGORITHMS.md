@@ -271,6 +271,24 @@ the chosen increment and return to the lower bound. Unloaded work at the ceiling
 reps and 2.5 kg. `e1rmAndMuscleVolumes` and `chronologicalRecordsAndOverload` check exact ten-rep agreement,
 set eligibility, half credit, out-of-order history, records and effort overrides.
 
+## Skiing and snowboarding
+
+`SnowAnalysis` finds runs and lifts in the altitude of a route. The same calculation serves the running workout, its end, a
+trimmed one and an imported one.
+
+1. Average the altitude over 8 s on each side of a point, never across a gap in the signal.
+2. A high and the next low count when they are at least 25 m apart. A descent is a run. Stops and small rises do not split it.
+3. A rise at 1 m/s or more along the ground is a lift. A slower one is a walk uphill.
+4. Seconds slower than 0.5 m/s are standing and do not count as time downhill.
+5. Top speed is the highest held for 3 to 10 s, below 45 m/s.
+
+Distance, descent and speed count downhill only. What happened during a gap in the signal separates runs and adds nothing.
+
+## Steps and cadence
+
+Steps come from the iPhone's pedometer over the time without pauses. Cadence is steps divided by active minutes. Without
+permission, or later than seven days, both are missing.
+
 ## Coaching and reports
 
 Recommendations carry the rule, stable kind ID and dated evidence. Keep at most five in descending priority.
