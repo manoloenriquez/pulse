@@ -53,13 +53,15 @@ PulseWidgets.appex ── reads a small snapshot file in the App Group, never th
 11. **Location of new raw data.** `RecordingService` (PulseServices) is the only writer of live
     sensor data. It batches beats and heart rate, closes gaps, and marks days dirty.
 12. **Retention** deletes raw heart rate and beat intervals only. Minute averages, sleep, workouts and
-    journal answers stay. Nightly HRV depends on raw intervals, so `trimRawData` saves each night's
-    result as a derived value in the same step. Trimming marks no day for recalculation, waits for
-    pending ones, and ends when the object graph is replaced.
+    journal answers stay. Nightly HRV depends on raw intervals, so `trimRawData` saves the
+    result of each night that loses some as a derived value, in the same transaction. Trimming marks no day
+    for recalculation, deletes nothing while an affected day still waits for its own, and ends when the object
+    graph is replaced.
 13. **Coaching order.** `CoachingEngine` returns rule-based suggestions with their evidence. The app
     re-ranks them by the user's goals and never changes what a rule says.
 
 14. **A running workout** is saved as one JSON record after every change and every 15 seconds, and restored on launch.
+    A record that does not open stays on disk, and no other workout starts, until it opens or the user discards it.
     After a long absence the user decides whether it ended. Saving it announces no change, because no other screen
     shows it. Finishing stores the workout, sets and route and removes the session in one transaction. While an
     earlier session waits for that decision, no other workout can start.
@@ -110,7 +112,7 @@ Extensions on `PulseDatabase`, all `async throws`:
 - Settings: `setting<T: Codable>(_ key: SettingKey<T>) -> T`, `setSetting(_:_:)`
 - Active workout: `saveActiveSession(_ data: Data?)`, `activeSession() -> Data?`
 - Time zones: `recordTimeZone(_:at:)`, `timeZoneTimeline()`
-- Maintenance: `deleteEverything()`, `storageUsage()`, `applyRetention(rawHeartRateDays:rawRRDays:keeping:)`,
+- Maintenance: `deleteEverything()`, `storageUsage()`, `trimRawData(olderThan:now:)`,
   `backup(to:)`, `restore(from:)` (validates, prepares a staged copy, then replaces everything in one step; refuses demo backups), `exportCSV(to:)`, `exportJSON(to:)`
 
 ### PulseMetrics

@@ -51,7 +51,7 @@ struct TrainView: View {
         .alert(notice ?? "", isPresented: Binding { notice != nil } set: { if !$0 { notice = nil } }) { Button("OK") {} }
         .task(id: [history.revision, attempt]) { await load() }
         // A workout that was left behind asks once by itself; after that the banner stays.
-        .onChange(of: workouts.unfinished?.id, initial: true) { _, id in if id != nil { router.showsActiveWorkout = true } }
+        .onChange(of: workouts.needsDecision, initial: true) { _, needsDecision in if needsDecision { router.showsActiveWorkout = true } }
         #if DEBUG
         .task { await openStage() }
         #endif
@@ -119,7 +119,7 @@ struct TrainView: View {
 
     private func start(_ template: WorkoutTemplate) {
         // Closing the sheet leads to the question whether that workout is finished.
-        guard workouts.unfinished == nil else { opensWorkout = true; sheet = nil; return }
+        guard !workouts.needsDecision else { opensWorkout = true; sheet = nil; return }
         guard !workouts.isActive else { notice = "Finish the workout in progress first."; sheet = nil; return }
         Task {
             await workouts.start(template: template)
@@ -180,7 +180,7 @@ nonisolated struct TrainOverview: Sendable {
         result.templates = try await database.templates().sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
         let week = today.startOfWeek
-        let sets = try await database.sets(in: timeline.interval(for: DayRange(week - 7, week + 6)))
+        let sets = try await database.countedSets(in: timeline.interval(for: DayRange(week - 7, week + 6)))
         let current = StrengthMath.weeklyVolume(sets: sets, exercises: exercises, weekOf: week, timeline: timeline)
         let last = StrengthMath.weeklyVolume(sets: sets, exercises: exercises, weekOf: week - 7, timeline: timeline)
         result.muscles = MuscleGroup.allCases.compactMap { group in

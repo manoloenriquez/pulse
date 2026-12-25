@@ -216,6 +216,22 @@ import XCTest
         capture(app, "workout-stale")
     }
 
+    func testAWorkoutThatDoesNotOpenIsKeptUntilDiscarded() {
+        let app = XCUIApplication.pulse(demo: true, stage: ["-workout", "unreadable"])
+        if !app.buttons["recovery.retry"].waitForExistence(timeout: 90) { app.buttons["workout.banner"].firstMatch.tap() }
+        XCTAssertTrue(app.buttons["recovery.retry"].waitForExistence(timeout: 5))
+        app.buttons["recovery.retry"].tap()
+        XCTAssertTrue(app.buttons["recovery.retry"].waitForExistence(timeout: 5))
+        capture(app, "workout-unreadable")
+        app.buttons["Decide later"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["workout.banner"].firstMatch.waitForExistence(timeout: 5))
+        capture(app, "workout-unreadable-banner")
+        app.buttons["workout.banner"].firstMatch.tap()
+        app.buttons["recovery.discard"].firstMatch.tap()
+        app.buttons["Discard workout"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["workout.banner"].firstMatch.waitForNonExistence(timeout: 10))
+    }
+
     func testSettingsAreKept() {
         var app = firstLaunch()
         app.buttons["toolbar.settings"].firstMatch.tap()

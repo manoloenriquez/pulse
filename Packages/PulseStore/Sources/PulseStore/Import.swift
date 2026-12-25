@@ -64,7 +64,7 @@ extension PulseDatabase {
             if !deleted.isEmpty || !batch.workouts.isEmpty {
                 tx.domains.insert(.workouts)
                 for id in deleted {
-                    try tx.markRows("SELECT start,end FROM workout WHERE external=? AND origin='imported'", [id])
+                    try tx.markWorkoutAndMatches("external=? AND origin='imported'", id)
                     try tx.db.execute(sql: "DELETE FROM workout WHERE external=? AND origin='imported'", arguments: [id])
                 }
                 for workout in batch.workouts { try tx.saveImported(workout) }

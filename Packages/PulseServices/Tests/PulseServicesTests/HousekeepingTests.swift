@@ -2,6 +2,7 @@ import Foundation
 import PulseCore
 import PulseMetrics
 import PulseStore
+import Synchronization
 import Testing
 @testable import PulseServices
 
@@ -24,6 +25,13 @@ import Testing
 
         let summaries = try await database.summaries(in: range)
         try await database.trimRawData(olderThan: 5, now: now)
+        // Kept values exist for nights that lost intervals, and for no other.
+        let nights = try await database.quantities(kind: .hrvRMSSD, in: DateInterval(start: range.first.start(in: zone), end: now)).filter { $0.origin == .derived }
+        #expect(nights.count > 5)
+        for night in nights {
+            let sleep = try #require(summaries.first { $0.day == LocalDay(night.start, in: zone) }?.sleep.value)
+            #expect(sleep.bedtime < now.addingTimeInterval(-5 * 86_400), "Nothing of that night was old enough")
+        }
         // Nothing new is known about the trimmed days, so nothing is calculated again.
         #expect(try await database.dirtyDays().isEmpty)
         #expect(try await database.summaries(in: range) == summaries)
@@ -74,6 +82,51 @@ import Testing
         #expect(try await database.summaries(in: DayRange(changed, changed + 20)).count == 21)
     }
 
+    /// A reading arrives after the plan was made, on a day the plan already covers. The days after it depend on it too.
+    @Test func `a change during a recalculation reaches the days after it`() async throws {
+        let now = Date(timeIntervalSince1970: 1_780_000_000), today = LocalDay(now, in: .gmt)
+        @Sendable func night(_ day: LocalDay) -> SleepSession {
+            let start = day.start(in: .gmt)
+            return SleepSession(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000\(10 + (today - day))")!, start: start, end: start.addingTimeInterval(5 * 3600),
+                                origin: .manual, sourceID: .manual, timeZoneIdentifier: "GMT")
+        }
+        func store() async throws -> PulseDatabase {
+            let database = try PulseDatabase.inMemory()
+            try await database.recordTimeZone(.gmt, at: .distantPast)
+            try await database.upsert(source: .manual)
+            // Reaches day 20 before today. The later one is on day 30, which reaches today.
+            try await database.upsert(sleep: night(today - 80))
+            return database
+        }
+        let database = try await store(), expected = try await store()
+        let isLate = Mutex(false)
+        try await RollupCoordinator(database: database, now: { now }).refresh { _ in
+            guard isLate.withLock({ let was = $0; $0 = true; return !was }) else { return }
+            let done = DispatchSemaphore(value: 0)
+            Task.detached { try? await database.upsert(sleep: night(today - 30)); done.signal() }
+            done.wait()
+        }
+        try await expected.upsert(sleep: night(today - 30))
+        try await RollupCoordinator(database: expected, now: { now }).refresh()
+        let range = DayRange(today - 80, today)
+        #expect(try await database.dirtyDays().isEmpty)
+        #expect(try await database.summary(for: today - 30)?.sleep.value != nil)
+        #expect(try await database.summaries(in: range) == expected.summaries(in: range))
+    }
+
+    @Test func `whoever has to wait for a recalculation gets it completed`() async throws {
+        let now = Date(timeIntervalSince1970: 1_780_000_000), today = LocalDay(now, in: .gmt)
+        let database = try PulseDatabase.inMemory()
+        try await database.recordTimeZone(.gmt, at: .distantPast)
+        try await database.markDirty(from: today - 40)
+        let rollup = RollupCoordinator(database: database, now: { now })
+        let (started, signal) = AsyncStream.makeStream(of: Void.self)
+        async let first: Void = rollup.refresh { _ in signal.yield() }
+        for await _ in started { break }
+        try await rollup.finishRefresh()
+        #expect(try await database.dirtyDays().isEmpty)
+        try await first
+    }
 
     /// Yesterday evening's numbers were for a day still going on. Nothing new arrives, yet the day has to be finished.
     @Test func `a day calculated while it was going on is finished later`() async throws {
@@ -95,6 +148,13 @@ import Testing
         #expect(try await database.summary(for: day)?.computedAt == end)
         #expect(try await database.summaries(in: DayRange(day, day + 3)).count == 4)
         #expect(try await database.dirtyDays().isEmpty)
+
+        // Even the last fraction of a second counts.
+        var early = try #require(try await database.summary(for: day + 2))
+        early.computedAt = end.addingTimeInterval(2 * 86_400 - 0.4)
+        try await database.commit(summary: early, generation: nil)
+        try await RollupCoordinator(database: database, now: { later }).refresh()
+        #expect(try await database.summary(for: day + 2)?.computedAt == end.addingTimeInterval(2 * 86_400))
     }
 
     @Test func `a source that is off changes no score`() async throws {

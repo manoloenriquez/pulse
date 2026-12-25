@@ -283,11 +283,13 @@ nonisolated struct WorkoutEdit: Sendable {
         var kept: [RoutePoint]?
         if isTrimmed {
             // Positions outside the new times are removed, not just hidden.
-            let route = try await database.route(for: result.id).filter { $0.timestamp >= result.start && $0.timestamp <= result.end }
+            let stored = try await database.route(for: result.id)
+            let route = stored.filter { $0.timestamp >= result.start && $0.timestamp <= result.end }
             kept = route
-            if !route.isEmpty, !isDistanceTyped {
+            // Also when no position is left: what was measured from the others is no longer true.
+            if !stored.isEmpty {
                 let track = RouteTrack(stored: route, start: result.start, pauses: result.pauses, activity: result.activity)
-                result.distanceMeters = track.distance > 0 ? track.distance : nil
+                if !isDistanceTyped { result.distanceMeters = track.distance > 0 ? track.distance : nil }
                 result.elevationGainMeters = track.hasAltitude ? track.elevationGain : nil
             }
             let span = DateInterval(start: result.start.addingTimeInterval(-60), end: result.end)

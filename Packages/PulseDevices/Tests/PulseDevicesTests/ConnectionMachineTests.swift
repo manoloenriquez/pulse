@@ -369,6 +369,16 @@ struct ConnectionMachineTests {
         #expect(driver.wait(45.1) == [.resubscribe(driver.id)])
         #expect(driver.send(.subscriptionFailed(driver.id)) == [.cancelConnection(driver.id)])
         #expect(driver.wait(1) == [.connect(driver.id)])
+
+        // The new link is silent as well and refuses again. It is left alone, however often that happens.
+        driver.send(.disconnected(driver.id))
+        driver.send(.connected(driver.id))
+        driver.send(.servicesDiscovered(driver.id, hasHeartRate: true))
+        driver.send(.subscribed(driver.id))
+        #expect(driver.wait(3600) == [.resubscribe(driver.id)])
+        for _ in 0..<3 { #expect(driver.send(.subscriptionFailed(driver.id), after: 60).isEmpty) }
+        #expect(driver.state.isLinked)
+        #expect(driver.wake == nil)
     }
 
     @Test mutating func theUserCanReconnectASilentSensor() {

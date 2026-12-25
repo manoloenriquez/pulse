@@ -71,11 +71,19 @@ private struct Fixture {
 @Test func demoBackupsAreRefusedAndStagedCopiesRemoved() async throws {
     let fixture = Fixture()
     defer { fixture.clean() }
-    let leftover = fixture.root.appendingPathComponent("old.staging")
     try FileManager.default.createDirectory(at: fixture.root, withIntermediateDirectories: true)
-    try Data([1]).write(to: leftover)
+    let id = UUID().uuidString
+    let ours = ["\(id).staging", "\(id).staging-wal", "\(id).staging-journal"]
+    let others = ["old.staging", "\(id).staging.txt", "notes.staging-wal"]
+    for name in ours + others { try Data([1]).write(to: fixture.root.appendingPathComponent(name)) }
+    let folder = fixture.root.appendingPathComponent(UUID().uuidString + ".staging")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let db = try PulseDatabase(url: fixture.file)
-    #expect(!FileManager.default.fileExists(atPath: leftover.path))
+    func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(name).path) }
+    #expect(!ours.contains(where: exists))
+    #expect(others.allSatisfy(exists), "Only copies made here may be removed")
+    #expect(exists(folder.lastPathComponent))
+    for name in others + [folder.lastPathComponent] { try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(name)) }
     try await db.insert(heartRate: [sample()])
 
     let demo = try PulseDatabase.inMemory()

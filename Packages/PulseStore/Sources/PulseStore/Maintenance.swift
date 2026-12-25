@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import GRDB
 import PulseCore
@@ -16,25 +17,38 @@ extension PulseDatabase {
         }
     }
 
-    /// Deletes raw readings that are older than the limits, and stores `keeping` in the same step.
+    /// Deletes raw readings older than `days` without losing what was learned from them.
     ///
-    /// Nil keeps all raw data. The minute and the run that cross the limit are kept whole.
+    /// Heart rate survives as minute averages. Nightly HRV would not survive, because it can only be calculated
+    /// from heartbeat intervals, so the result of each night that loses some is first saved as a value of its own.
+    /// All of it is one step, so a deletion or an import at the same moment comes before it or after it, never between.
     ///
     /// Marks no day for recalculation. Nothing new is known about those days, and their scores were calculated
-    /// from more than what is left.
-    public func applyRetention(
-        rawHeartRateDays: Int?, rawRRDays: Int?, keeping: [QuantitySample] = [], now: Date = Date()
-    ) async throws {
-        func cutoff(_ days: Int) throws -> Int64 {
-            guard (0...3_650_000).contains(days) else { throw StoreError.invalidData }
-            return ms(now.addingTimeInterval(-Double(days) * 86400))
-        }
-        let heartRate = try rawHeartRateDays.map { try cutoff($0) / 60000 * 60000 }, intervals = try rawRRDays.map(cutoff)
-        try await write([.samples]) { tx in
-            try tx.quantities(keeping)
-            if let heartRate { try tx.db.execute(sql: "DELETE FROM heart_rate WHERE timestamp<?", arguments: [heartRate]) }
-            if let intervals { try tx.db.execute(sql: "DELETE FROM rr_run WHERE end<?", arguments: [intervals]) }
+    /// from more than what is left. While one of them still waits for its calculation, nothing is deleted.
+    /// - Returns: Whether the readings were deleted.
+    @discardableResult
+    public func trimRawData(olderThan days: Int, now: Date) async throws -> Bool {
+        guard (0...3_650_000).contains(days) else { throw StoreError.invalidData }
+        let limit = ms(now.addingTimeInterval(-Double(days) * 86400))
+        return try await write([.samples]) { tx in
+            let timeline = try tx.db.timeline()
+            // One day more: a night that began before the limit belongs to the morning after it.
+            let last = timeline.day(for: now) - days + 1
+            guard try Row.fetchOne(tx.db, sql: "SELECT 1 FROM dirty_day WHERE day<=?", arguments: [last.ordinal]) == nil else {
+                tx.domains = []
+                return false
+            }
+            if let first = try Int64.fetchOne(tx.db, sql: "SELECT min(end) FROM rr_run WHERE end<?", arguments: [limit]) {
+                let nights: [DailySummary] = try tx.db.records(
+                    "SELECT payload FROM daily_summary WHERE day BETWEEN ? AND ?",
+                    [timeline.day(for: instant(first)).ordinal, last.ordinal])
+                for night in nights { try tx.keepHRV(of: night, losing: limit, timeline) }
+            }
+            // The minute and the run that cross the limit are kept whole.
+            try tx.db.execute(sql: "DELETE FROM heart_rate WHERE timestamp<?", arguments: [limit / 60000 * 60000])
+            try tx.db.execute(sql: "DELETE FROM rr_run WHERE end<?", arguments: [limit])
             tx.days = []
+            return true
         }
     }
 
@@ -112,7 +126,8 @@ extension PulseDatabase {
                 try copy.execute(sql: "DELETE FROM sync_checkpoint")
                 try copy.backup(to: destination)
             }
-            try staged.close()
+            // Everything is in place by now, and the copy is deleted anyway.
+            try? staged.close()
         }
         publish(Set(StoreDomain.allCases))
     }
@@ -124,8 +139,17 @@ extension PulseDatabase {
 
     /// Copies left behind when the app was closed in the middle of a restore.
     static func removeStagedCopies(in directory: URL) {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.lastPathComponent.contains(stagingSuffix) { try? FileManager.default.removeItem(at: file) }
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+        for file in files where isStagedCopy(file.lastPathComponent) {
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// Only names made here: an identifier, the suffix, and what SQLite may add. Any other file is not ours to delete.
+    private static func isStagedCopy(_ name: String) -> Bool {
+        let base = ["-wal", "-shm", "-journal"].first(where: name.hasSuffix).map { String(name.dropLast($0.count)) } ?? name
+        return base.hasSuffix(stagingSuffix) && UUID(uuidString: String(base.dropLast(stagingSuffix.count))) != nil
     }
 
     private static func withValidBackup(_ file: URL, matching current: Database, _ body: (Database) throws -> Void) throws {
@@ -149,6 +173,31 @@ extension PulseDatabase {
                 throw StoreError.demoBackup
             }
             try body(db)
+        }
+    }
+}
+
+extension Transaction {
+    /// Saves the nightly HRV of every source whose intervals from that night are about to go.
+    fileprivate func keepHRV(of summary: DailySummary, losing limit: Int64, _ timeline: TimeZoneTimeline) throws {
+        let day = timeline.interval(for: summary.day), sleep = summary.sleep.value
+        let night = sleep.map { DateInterval(start: $0.bedtime, end: max($0.bedtime, $0.wakeTime)) }
+            ?? DateInterval(start: day.start.addingTimeInterval(-12 * 3600), end: day.end)
+        let moment = sleep?.wakeTime ?? day.start.addingTimeInterval(day.duration / 4)
+        for (metric, kind) in [(MetricID.hrvRMSSD, QuantityKind.hrvRMSSD), (.hrvSDNN, .hrvSDNN)] {
+            for (source, value) in summary.sourceValues[metric] ?? [:] {
+                let losesIntervals = try Row.fetchOne(
+                    db, sql: "SELECT 1 FROM rr_run WHERE source=? AND end>? AND end<? AND start<? LIMIT 1",
+                    arguments: [source.rawValue, ms(night.start), limit, ms(night.end)]) != nil
+                guard losesIntervals else { continue }
+                // The same night always gives the same ID, so running twice replaces instead of duplicating.
+                let digest = Array(SHA256.hash(data: Data("\(kind.rawValue)|\(source)|\(summary.day)".utf8)).prefix(16))
+                let id = digest.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+                try quantities([
+                    QuantitySample(
+                        id: id, kind: kind, start: moment, value: value, sourceID: source, origin: .derived, context: .overnight)
+                ])
+            }
         }
     }
 }

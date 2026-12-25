@@ -276,6 +276,11 @@ public struct ConnectionMachine: Hashable, Sendable {
             if state.isLinked, state != .discoveringServices { requestDetails(id, &commands) }
         case .subscriptionFailed(let id):
             guard id == target, state == .subscribing || isSilent else { break }
+            if isSilent {
+                // Connecting again happens once per silence, whichever way it came to that.
+                guard !hasRelinked else { break }
+                hasRelinked = true
+            }
             abandonLink(id, at: now, &commands)
 
         case .measurementReceived(let id):

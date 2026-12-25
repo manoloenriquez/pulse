@@ -69,7 +69,13 @@ func sample(
     #expect(try await db.rrRuns(in: window, source: .manual) == [run])
     let data = try await db.writer.read { try Data.fetchOne($0, sql: "SELECT intervals FROM rr_run") }
     #expect(data == values.map { $0.bitPattern.littleEndian }.withUnsafeBytes { Data($0) })
-    try await db.applyRetention(rawHeartRateDays: 1, rawRRDays: 1)
+    // A day that still waits for its calculation keeps its readings.
+    #expect(try await db.trimRawData(olderThan: 1, now: Date()) == false)
+    #expect(try await db.rrRuns(in: window) == [run])
+    for entry in try await db.dirtyDays() {
+        try await db.commit(summary: DailySummary(day: entry.day), generation: entry.generation)
+    }
+    #expect(try await db.trimRawData(olderThan: 1, now: Date()))
     #expect(try await db.latestHeartRate() == nil)
     #expect(try await db.rrRuns(in: window).isEmpty)
     #expect(try await db.heartRateMinutes(in: window).count == 1)

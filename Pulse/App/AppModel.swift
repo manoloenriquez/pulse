@@ -102,16 +102,16 @@ final class AppModel {
             throw error
         }
         services = nil
-        finishErasing()
+        // Still marked as erasing, so this completes the rest, now or at the next launch.
         await open(isDemo: false)
     }
 
-    /// Everything outside the database. Clears the mark that a deletion is under way.
-    private func finishErasing() {
-        AppServices.deleteDemo(in: directory)
+    /// Everything outside the database. Clears the mark that a deletion is under way, but only once all of it is gone.
+    private func finishErasing() async throws {
+        try AppServices.deleteDemo(in: directory)
+        await notifications.removeEverything()
         DataSettingsView.clearTemporaryFiles()
         WidgetSnapshotStore.delete()
-        notifications.cancelAll()
         router.reset()
         preferences.reset()
         WidgetCenter.shared.reloadAllTimelines()
@@ -174,7 +174,7 @@ final class AppModel {
         do {
             if isErasing {
                 try await PulseDatabase(url: directory.appending(path: AppServices.fileName(isDemo: false))).deleteEverything()
-                finishErasing()
+                try await finishErasing()
             }
             let services = try AppServices(isDemo: isDemo, directory: directory, preferences: preferences)
             try await services.start { [weak self] fraction in
@@ -197,7 +197,9 @@ final class AppModel {
             }
         } catch {
             Self.log.error("Could not open: \(error.localizedDescription, privacy: .public)")
-            phase = .failed("Your data could not be opened. Nothing has been deleted. Try again, or restart your iPhone if this keeps happening.")
+            phase = .failed(preferences.isErasing
+                ? "Pulse could not finish deleting your data. Try again, or restart your iPhone if this keeps happening."
+                : "Your data could not be opened. Nothing has been deleted. Try again, or restart your iPhone if this keeps happening.")
         }
     }
 

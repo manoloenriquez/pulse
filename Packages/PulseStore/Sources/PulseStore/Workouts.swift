@@ -35,7 +35,7 @@ extension PulseDatabase {
 
     public func deleteWorkout(id: UUID) async throws {
         try await write([.workouts]) { tx in
-            try tx.markWorkout(id)
+            try tx.markWorkoutAndMatches("id=?", id.uuidString)
             try tx.db.execute(sql: "DELETE FROM workout WHERE id=?", arguments: [id.uuidString])
         }
     }
@@ -148,6 +148,19 @@ extension Transaction {
         try markRows("SELECT start,end FROM workout WHERE id=?", [id.uuidString])
     }
 
+    /// Which of several records of one workout counts depends on all of them, and they need not touch the same days.
+    /// So this also marks what overlaps, and what overlaps that.
+    func markWorkoutAndMatches(_ condition: String, _ value: String) throws {
+        try markRows(
+            """
+            WITH RECURSIVE near(id,family,start,end) AS (
+              SELECT id,family,start,end FROM workout WHERE \(condition)
+              UNION SELECT o.id,o.family,o.start,o.end FROM near n JOIN workout o ON o.origin IN ('tracked','imported')
+                AND o.family=n.family AND o.end>n.start AND o.end<n.end+172800000 AND o.start<n.end)
+            SELECT start,end FROM near
+            """, [value])
+    }
+
     func replace(sets: [ExerciseSet], for id: UUID) throws {
         try db.execute(sql: "DELETE FROM exercise_set WHERE workout=?", arguments: [id.uuidString])
         for item in sets {
@@ -185,6 +198,7 @@ extension Transaction {
     }
 
     func save(_ workout: Workout) throws {
+        var workout = workout
         let id = workout.id.uuidString
         if workout.origin == .imported, let external = workout.externalID {
             if try String.fetchOne(db, sql: "SELECT id FROM workout WHERE exported=?", arguments: [external]) != nil {
@@ -196,8 +210,12 @@ extension Transaction {
                 return
             }
         }
-        try markWorkout(workout.id)
-        try mark(workout.start, workout.end)
+        // Only `markExported` knows about this. A caller that read the workout before the export must not undo it,
+        // or the workout would be sent to Apple Health a second time.
+        if workout.exportedHealthKitID == nil {
+            workout.exportedHealthKitID = try String.fetchOne(db, sql: "SELECT exported FROM workout WHERE id=?", arguments: [id])
+        }
+        try markWorkoutAndMatches("id=?", id)
         let family = [.indoorRun, .outdoorRun].contains(workout.activity) ? "run" : workout.activity.rawValue
         try db.execute(
             sql: """
@@ -209,32 +227,50 @@ extension Transaction {
                 id, workout.sourceID.rawValue, ms(workout.start), ms(workout.end), workout.origin.rawValue,
                 family, workout.externalID, workout.exportedHealthKitID, try json(workout),
             ])
+        try markWorkoutAndMatches("id=?", id)
     }
 }
 
 /// Several apps can report one workout. An import is hidden behind the workout Pulse tracked itself, and otherwise
-/// behind the longest import from a source that is switched on. The two days only keep the search short.
+/// behind the longest import from a source that is switched on. An import that a tracked workout already hides
+/// hides nothing itself: what overlaps only that import was a workout of its own.
 private let visibleWorkout = """
     (w.origin!='imported' OR NOT EXISTS (
-                      SELECT 1 FROM workout t WHERE t.origin IN ('tracked','imported') AND t.family=w.family
-                      AND t.end>w.start AND t.end<w.end+172800000 AND t.start<w.end
-                      AND 10*(min(t.end,w.end)-max(t.start,w.start))>=7*min(t.end-t.start,w.end-w.start)
+                      SELECT 1 FROM workout t WHERE t.origin IN ('tracked','imported') AND \(isSameWorkout("t", "w"))
                       AND (t.origin='tracked' OR (t.source!=w.source AND
-                        (t.source NOT IN \(disabledSources),t.end-t.start,t.id)>(w.source NOT IN \(disabledSources),w.end-w.start,w.id)))))
+                        (t.source NOT IN \(disabledSources),t.end-t.start,t.id)>(w.source NOT IN \(disabledSources),w.end-w.start,w.id)
+                        AND NOT EXISTS (SELECT 1 FROM workout k WHERE k.origin='tracked' AND \(isSameWorkout("k", "t")))))))
     """
 
-private let disabledSources = """
+/// Two records share at least 70% of the shorter one. The two days only keep the search short.
+private func isSameWorkout(_ a: String, _ b: String) -> String {
+    """
+    \(a).family=\(b).family AND \(a).end>\(b).start AND \(a).end<\(b).end+172800000 AND \(a).start<\(b).end
+    AND 10*(min(\(a).end,\(b).end)-max(\(a).start,\(b).start))>=7*min(\(a).end-\(a).start,\(b).end-\(b).start)
+    """
+}
+
+let disabledSources = """
     (SELECT j.value FROM settings p, json_each(p.payload,'$.disabled') j WHERE p.key='sourcePriority')
     """
 
 extension PulseDatabase {
     /// Completed sets in chronological order, excluding hidden imports.
     public func sets(in interval: DateInterval) async throws -> [ExerciseSet] {
+        try await sets(in: interval, where: visibleWorkout)
+    }
+
+    /// Sets that totals use: the same, without the sources the user has switched off.
+    public func countedSets(in interval: DateInterval) async throws -> [ExerciseSet] {
+        try await sets(in: interval, where: "\(visibleWorkout) AND w.source NOT IN \(disabledSources)")
+    }
+
+    private func sets(in interval: DateInterval, where condition: String) async throws -> [ExerciseSet] {
         try await writer.read { db in
             try db.records(
                 """
                 SELECT s.payload FROM exercise_set s JOIN workout w ON w.id=s.workout
-                WHERE s.completed>=? AND s.completed<? AND \(visibleWorkout) ORDER BY s.completed,s.id
+                WHERE s.completed>=? AND s.completed<? AND \(condition) ORDER BY s.completed,s.id
                 """, [ms(interval.start), ms(interval.end)])
         }
     }

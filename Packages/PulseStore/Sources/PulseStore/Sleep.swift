@@ -55,7 +55,8 @@ extension Database {
             """
             SELECT s.payload FROM sleep_session s WHERE \(filter) AND
             (s.edited OR json_extract(s.payload,'$.origin')='manual' OR NOT EXISTS (
-                SELECT 1 FROM sleep_session e WHERE e.edited=1 AND e.start<s.end AND e.end>s.start))
+                SELECT 1 FROM sleep_session e WHERE e.edited=1 AND e.start<s.end AND e.end>s.start
+                AND e.source NOT IN \(disabledSources)))
             ORDER BY s.start,s.id
             """, [ms(range.start), ms(range.end)])
         return ending ? sessions : sessions.filter { $0.end > range.start }

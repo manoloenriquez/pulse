@@ -243,3 +243,92 @@ private func segment(
     #expect(try await db.workouts(in: day) == [garmin, later], "Switching a source off deletes nothing")
     #expect(try await db.countedWorkouts(in: day) == [garmin])
 }
+
+/// B is the same run as the tracked one and hides behind it. C only overlaps B, so it is a run of its own.
+@Test func aHiddenImportHidesNothing() async throws {
+    let db = try PulseDatabase.inMemory()
+    func run(_ source: String, _ start: Double, _ end: Double, _ origin: WorkoutOrigin = .imported) -> Workout {
+        Workout(
+            activity: .outdoorRun, start: epoch.addingTimeInterval(start), end: epoch.addingTimeInterval(end),
+            timeZoneIdentifier: "UTC", origin: origin, sourceID: SourceID(source), externalID: origin == .imported ? source : nil)
+    }
+    let tracked = run("pulse", 0, 1000, .tracked), b = run("b", 200, 1400), c = run("c", 900, 1500)
+    try await db.commitImport(.init(key: "workouts", anchor: Data(), workouts: [b, c]))
+    #expect(try await db.workouts(in: window) == [b])
+    try await db.save(workout: tracked)
+    #expect(try await db.workouts(in: window) == [tracked, c])
+}
+
+/// Two records of one run lie on different days. Changing one changes what counts on the day of the other.
+@Test func aDuplicateAcrossMidnightMarksBothDays() async throws {
+    let db = try PulseDatabase.inMemory()
+    try await db.recordTimeZone(.gmt, at: .distantPast)
+    let day = try #require(LocalDay("2026-06-10")), midnight = day.start(in: .gmt)
+    func run(_ source: String, _ start: Double, _ origin: WorkoutOrigin) -> Workout {
+        Workout(
+            activity: .outdoorRun, start: midnight.addingTimeInterval(start), end: midnight.addingTimeInterval(3000),
+            timeZoneIdentifier: "GMT", origin: origin, sourceID: SourceID(source), externalID: origin == .imported ? source : nil)
+    }
+    func settle() async throws {
+        for entry in try await db.dirtyDays() { try await db.commit(summary: DailySummary(day: entry.day), generation: entry.generation) }
+    }
+    let imported = run("watch", -600, .imported), tracked = run("pulse", 60, .tracked)
+    try await db.commitImport(.init(key: "a", anchor: Data(), workouts: [imported]))
+    try await settle()
+    try await db.save(workout: tracked)
+    #expect(try await db.dirtyDays().map(\.day) == [day - 1, day])
+    try await settle()
+    try await db.deleteWorkout(id: tracked.id)
+    #expect(try await db.dirtyDays().map(\.day) == [day - 1, day])
+    try await db.save(workout: tracked)
+    try await settle()
+    // Moved away from the other one.
+    var moved = tracked
+    moved.start = midnight.addingTimeInterval(20_000)
+    moved.end = midnight.addingTimeInterval(23_000)
+    try await db.save(workout: moved)
+    #expect(try await db.dirtyDays().map(\.day) == [day - 1, day])
+    try await db.save(workout: tracked)
+    try await settle()
+    try await db.commitImport(.init(key: "a", anchor: Data(), deletedExternalIDs: ["watch"]))
+    #expect(try await db.dirtyDays().map(\.day) == [day - 1, day])
+}
+
+/// An editor that was open during the export knows nothing about it.
+@Test func savingAnOlderCopyKeepsTheExport() async throws {
+    let db = try PulseDatabase.inMemory()
+    var workout = Workout(
+        activity: .yoga, start: epoch, end: epoch.addingTimeInterval(1000), timeZoneIdentifier: "UTC", origin: .tracked, sourceID: .derived)
+    try await db.save(workout: workout)
+    try await db.markExported(workout.id, as: "health")
+    workout.title = "Evening"
+    try await db.save(workout: workout, sets: [], route: nil)
+    let stored = try #require(try await db.workout(id: workout.id))
+    #expect(stored.title == "Evening" && stored.exportedHealthKitID == "health")
+    let echo = Workout(
+        activity: .yoga, start: epoch, end: epoch.addingTimeInterval(1000), timeZoneIdentifier: "UTC", origin: .imported,
+        sourceID: SourceID("x"), externalID: "health")
+    try await db.commitImport(.init(key: "a", anchor: Data(), workouts: [echo]))
+    #expect(try await db.workout(id: echo.id) == nil)
+}
+
+@Test func aSourceThatIsOffHidesNoNightAndAddsNoSets() async throws {
+    let db = try PulseDatabase.inMemory()
+    try await db.importSleep(segments: [segment("watch", 0, 400, .deep, SourceID("watch"))])
+    let manual = SleepSession(
+        start: epoch, end: epoch.addingTimeInterval(7200), origin: .manual, sourceID: .manual, timeZoneIdentifier: "UTC", isUserEdited: true)
+    try await db.upsert(sleep: manual)
+    let lifted = Workout(
+        activity: .strength, start: epoch, end: epoch.addingTimeInterval(1000), timeZoneIdentifier: "UTC", origin: .manual, sourceID: .manual)
+    try await db.save(
+        workout: lifted,
+        sets: [.init(workoutID: lifted.id, exerciseID: "bench-press", exerciseOrder: 0, setOrder: 0, completedAt: epoch)], route: nil)
+    #expect(try await db.sleepSessions(endingIn: window, priority: .init()) == [manual])
+    #expect(try await db.countedSets(in: window).count == 1)
+
+    let priority = SourcePriority(disabled: [.manual])
+    try await db.setSetting(.sourcePriority, priority)
+    #expect(try await db.sleepSessions(endingIn: window, priority: priority).map(\.sourceID) == [SourceID("watch")])
+    #expect(try await db.countedSets(in: window).isEmpty)
+    #expect(try await db.sets(in: window).count == 1, "The history still shows them")
+}

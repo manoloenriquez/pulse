@@ -204,6 +204,20 @@ final class NotificationScheduler: NSObject {
         defaults.removeObject(forKey: Self.inheritedKey)
     }
 
+    /// For deleting all data. A rest alert can name an exercise, so it goes as well. Returns once iOS has removed them.
+    func removeEverything() async {
+        cancelAll()
+        await Self.clearCenter()
+    }
+
+    @concurrent private nonisolated static func clearCenter() async {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+        // Removing has no answer of its own. This question is answered after it.
+        _ = await center.pendingNotificationRequests()
+    }
+
     @concurrent private nonisolated static func removeDelivered() async {
         let center = UNUserNotificationCenter.current()
         let ids = await center.deliveredNotifications().map(\.request.identifier)

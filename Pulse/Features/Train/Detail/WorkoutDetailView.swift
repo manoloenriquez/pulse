@@ -110,7 +110,7 @@ struct WorkoutDetailView: View {
     }
 
     private func startAgain(_ workout: Workout) {
-        guard workouts.unfinished == nil else { router.showsActiveWorkout = true; return }
+        guard !workouts.needsDecision else { router.showsActiveWorkout = true; return }
         guard !workouts.isActive else { notice = "Finish the workout in progress first."; return }
         Task {
             await workouts.start(repeating: workout)

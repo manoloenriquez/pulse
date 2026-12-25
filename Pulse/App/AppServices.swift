@@ -70,7 +70,8 @@ final class AppServices {
         guard let days, !isStopped else { return }
         let task = Task { [database, coordinator, now = now()] in
             _ = await previous?.result
-            try await coordinator.refresh()
+            // Days that still wait for their calculation keep their readings.
+            try await coordinator.finishRefresh()
             try Task.checkCancellation()
             try await database.trimRawData(olderThan: days, now: now)
         }
@@ -109,9 +110,11 @@ final class AppServices {
     static func fileName(isDemo: Bool) -> String { isDemo ? "demo.sqlite" : "pulse.sqlite" }
 
     /// Removes the demo with the files SQLite keeps beside it.
-    static func deleteDemo(in directory: URL) {
-        for suffix in ["", "-wal", "-shm"] {
-            try? FileManager.default.removeItem(at: directory.appending(path: fileName(isDemo: true) + suffix))
+    static func deleteDemo(in directory: URL) throws {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            do {
+                try FileManager.default.removeItem(at: directory.appending(path: fileName(isDemo: true) + suffix))
+            } catch CocoaError.fileNoSuchFile {}
         }
     }
 }

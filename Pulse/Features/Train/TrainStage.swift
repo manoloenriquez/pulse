@@ -5,12 +5,17 @@ import PulseServices
 import PulseStore
 
 /// Launch arguments that open the demo in a given state, for screenshots and UI tests:
-/// `-workout run|paused|strength|rest|hiit|stale`, `-review`, `-train history|records|run|strength|imported|exercise:<id>`.
+/// `-workout run|paused|strength|rest|hiit|stale|unreadable`, `-review`, `-train history|records|run|strength|imported|exercise:<id>`.
 enum TrainStage {
     private static func value(_ name: String) -> String? {
         let arguments = ProcessInfo.processInfo.arguments
         guard arguments.contains("-demo"), let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1]
+    }
+
+    /// A saved session that this version cannot read.
+    static func storeUnreadable(in database: PulseDatabase) async {
+        if value("-workout") == "unreadable" { try? await database.saveActiveSession(Data("newer".utf8)) }
     }
 
     static var showsReview: Bool { ProcessInfo.processInfo.arguments.contains("-review") }

@@ -23,6 +23,8 @@ struct ActiveWorkoutView: View {
                 running(session)
             } else if let unfinished = workouts.unfinished {
                 UnfinishedWorkoutView(session: unfinished, review: { review = workouts.draftFromUnfinished() }, discard: discard)
+            } else if workouts.isUnreadable {
+                UnreadableWorkoutView(discard: discard)
             } else if !isClosing {
                 VStack {
                     EmptyState(symbol: "figure.run", title: "No workout is running", message: "Start one from the Train tab.", actionTitle: "Close") { dismiss() }
@@ -438,6 +440,40 @@ private struct RestBar: View {
 // MARK: - Recovery
 
 /// Asks what to do with a workout that was left behind hours ago.
+/// The saved session exists but does not open, for example because a newer version of Pulse wrote it.
+private struct UnreadableWorkoutView: View {
+    let discard: () -> Void
+    @Environment(WorkoutController.self) private var workouts
+    @Environment(\.dismiss) private var dismiss
+    @State private var asksToDiscard = false
+    @State private var isTrying = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            Spacer()
+            Text("Your last workout did not open").font(.largeTitle.weight(.semibold)).foregroundStyle(Palette.textPrimary)
+            Text("It is still stored on this iPhone. Try again, or update Pulse if you installed an older version. To start a new workout, discard this one first.")
+                .font(.body).foregroundStyle(Palette.textSecondary)
+            Spacer()
+            PrimaryActionButton("Try again", isBusy: isTrying) {
+                isTrying = true
+                Task { await workouts.restore(); isTrying = false }
+            }
+            .accessibilityIdentifier("recovery.retry")
+            HStack {
+                Button("Decide later") { dismiss() }.buttonStyle(TextActionStyle(color: Palette.textSecondary, alignment: .leading))
+                Spacer()
+                Button("Discard", role: .destructive) { asksToDiscard = true }.buttonStyle(TextActionStyle(color: Palette.caution, alignment: .trailing)).accessibilityIdentifier("recovery.discard")
+            }
+            .font(.body.weight(.medium))
+        }
+        .padding(Space.xl)
+        .confirmationDialog("Discard this workout?", isPresented: $asksToDiscard, titleVisibility: .visible) {
+            Button("Discard workout", role: .destructive, action: discard)
+        } message: { Text("Time, route and sets are deleted. Heart rate stays in your day.") }
+    }
+}
+
 private struct UnfinishedWorkoutView: View {
     let session: WorkoutSession
     let review: () -> Void

@@ -136,6 +136,56 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
         #expect(!controller.isActive)
     }
 
+    @Test func `saving and discarding at once ends the workout one way`() async throws {
+        let harness = try Harness()
+        let controller = try harness.controller()
+        await controller.start(.yoga)
+        harness.clock.now.addTimeInterval(600)
+        let draft = try #require(controller.makeDraft())
+        let saving = Task { try await controller.save(draft) }
+        await Task.yield()
+        await #expect(throws: WorkoutController.EndError.busy) { try await controller.discard() }
+        await #expect(throws: WorkoutController.EndError.busy) { try await controller.save(draft) }
+        try await saving.value
+        #expect(!controller.isOccupied)
+        #expect(try await harness.database.workout(id: draft.id) != nil)
+
+        // A review left over from the last workout must not end the next one.
+        await controller.start(.hiit)
+        await #expect(throws: WorkoutController.EndError.notCurrent) { try await controller.save(draft) }
+        #expect(controller.session?.activity == .hiit)
+        #expect(try await harness.database.activeSession() != nil)
+        try await controller.discard()
+    }
+
+    @Test func `a saved workout that does not open is never overwritten`() async throws {
+        let harness = try Harness()
+        let unreadable = Data("from a newer version".utf8)
+        try await harness.database.saveActiveSession(unreadable)
+        let controller = try harness.controller()
+        await controller.restore()
+        #expect(controller.isUnreadable && controller.isOccupied && !controller.isActive)
+        await controller.start(.yoga)
+        await controller.persist()
+        #expect(!controller.isActive)
+        #expect(try await harness.database.activeSession() == unreadable)
+
+        // Trying again helps once it can be read.
+        let other = try Harness(), first = try other.controller()
+        await first.start(.walk)
+        await first.persist()
+        try await harness.database.saveActiveSession(try await other.database.activeSession())
+        await controller.restore()
+        #expect(controller.session?.activity == .walk && !controller.isUnreadable)
+        try await controller.discard()
+
+        try await harness.database.saveActiveSession(unreadable)
+        await controller.restore()
+        try await controller.discard()
+        #expect(!controller.isOccupied)
+        #expect(try await harness.database.activeSession() == nil)
+    }
+
     @Test func `completing a set starts the rest, and the last load comes back next time`() async throws {
         let harness = try Harness()
         let exercise = try #require(try await harness.database.exercises().first)
@@ -227,6 +277,24 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
         // Where the user was after the new end is gone, not only hidden.
         #expect(try await harness.database.route(for: original.id) == Array(route[...20]))
         #expect(stored.activeDuration == 100)
+    }
+
+    @Test func `trimming away every position also removes what was measured from them`() async throws {
+        let harness = try Harness()
+        let start = harness.clock.now
+        let original = Workout(activity: .outdoorRun, start: start, end: start.addingTimeInterval(1000), timeZoneIdentifier: "UTC", origin: .tracked,
+                               sourceID: .derived, distanceMeters: 600, elevationGainMeters: 12)
+        try await harness.database.save(workout: original)
+        try await harness.database.append(route: harness.points(41, from: start), to: original.id)
+        var trimmed = original
+        trimmed.start = start.addingTimeInterval(500)
+        let typed = try await WorkoutEdit(workout: trimmed, original: original, log: StrengthLog(), isDistanceTyped: true).save(to: harness.database, priority: SourcePriority())
+        #expect(typed.distanceMeters == 600 && typed.elevationGainMeters == nil)
+
+        try await harness.database.append(route: harness.points(41, from: start), to: original.id)
+        let stored = try await WorkoutEdit(workout: trimmed, original: original, log: StrengthLog()).save(to: harness.database, priority: SourcePriority())
+        #expect(stored.distanceMeters == nil && stored.elevationGainMeters == nil)
+        #expect(try await harness.database.route(for: original.id).isEmpty)
     }
 
     @Test func `sets of a manual entry count as done when the workout ended`() {

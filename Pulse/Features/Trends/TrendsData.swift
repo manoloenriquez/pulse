@@ -42,7 +42,7 @@ nonisolated struct TrendsData: Sendable {
         data.workoutCount = days.count
         data.workoutsPerWeek = TrendsMath.countsPerWeek(days, in: range)
 
-        let sets = try await database.sets(in: interval).filter { $0.kind == .working && $0.completedAt != nil }
+        let sets = try await database.countedSets(in: interval).filter { $0.kind == .working && $0.completedAt != nil }
         if !sets.isEmpty {
             let exercises = try await database.exercises()
             data.volumePerWeek = TrendsMath.sumPerWeek(sets.compactMap { set in

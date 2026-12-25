@@ -40,6 +40,12 @@ public actor RollupCoordinator {
         } while needsAnotherPass
     }
 
+    /// Like `refresh()`, but returns only when the recalculation is done, also when another caller started it.
+    public func finishRefresh() async throws {
+        while isRunning { await withCheckedContinuation { waiting.append($0) } }
+        try await refresh()
+    }
+
     /// Returns once nothing is being written any more. This coordinator cannot be used again.
     public func stop() async {
         isStopped = true
@@ -51,30 +57,33 @@ public actor RollupCoordinator {
         let moment = now()
         let timeline = try await database.timeZoneTimeline()
         let today = timeline.day(for: moment)
-        var dirty = try await database.dirtyDays().filter { $0.day <= today }
+        let dirty = try await database.dirtyDays().filter { $0.day <= today }
 
         // A day that was last calculated while it was still going on. Nothing marks it when it simply ends.
-        var hasUnfinishedDay = false
-        if let last = try await database.lastSummary(before: today), last.computedAt < timeline.interval(for: last.day).end - 1,
+        var unfinished: LocalDay?
+        if let last = try await database.lastSummary(before: today), last.computedAt < timeline.interval(for: last.day).end - 0.0005,
            !dirty.contains(where: { $0.day == last.day && !$0.isDependent }) {
-            dirty = dirty.filter { $0.day != last.day } + [DirtyDay(day: last.day, generation: 1)]
-            dirty.sort { $0.day < $1.day }
-            hasUnfinishedDay = true
+            unfinished = last.day
         }
+
+        // Results are only accepted for the measurements this plan was made from. A day that changes from here on is
+        // refused and planned again, together with the days after it.
+        var generations = Dictionary(uniqueKeysWithValues: dirty.map { ($0.day, $0.generation) })
 
         // Union of [d, d + lookback], clipped to today. Iterating ordinals keeps them ascending.
         var days: [LocalDay] = []
-        for entry in dirty {
-            let first = max(entry.day, days.last.map { $0 + 1 } ?? entry.day)
-            let last = entry.isDependent ? entry.day : min(entry.day + Self.lookback, today)
+        var changed = Set(dirty.filter { !$0.isDependent }.map(\.day))
+        if let unfinished { changed.insert(unfinished) }
+        for day in changed.union(dirty.map(\.day)).sorted() {
+            let first = max(day, days.last.map { $0 + 1 } ?? day)
+            let last = changed.contains(day) ? min(day + Self.lookback, today) : day
             if first <= last { days += DayRange(first, last).days }
         }
         // On disk before the first day is done. If the app is closed halfway, the rest is still known.
-        if hasUnfinishedDay || days.count > dirty.count {
+        if days.count > dirty.count {
             try await database.markDependent(days)
-            dirty = try await database.dirtyDays().filter { $0.day <= today }
+            for day in days where generations[day] == nil { generations[day] = 0 }
         }
-        let generations = Dictionary(uniqueKeysWithValues: dirty.map { ($0.day, $0.generation) })
         if days.last != today { days.append(today) }
 
         let profile = try await database.setting(.profile)

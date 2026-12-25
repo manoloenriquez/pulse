@@ -75,8 +75,8 @@ workout. An unavailable or failed route leaves the workout intact. Late route at
 without a new workout change are not discovered automatically.
 
 Call `await health.export(workout)` after saving the finished workout and route locally.
-The engine re-reads the saved record and skips imports, simulated sources, unknown nonmanual
-sources, in-flight exports and previously exported workouts. Sharing must be authorized.
+The engine re-reads the saved record and skips imports, simulated sources,
+in-flight exports and previously exported workouts. Sharing must be authorized.
 Only positions inside the workout's times are sent. `stop()` waits for a running export, and a finished one is noted
 even then, so no workout is written twice. The builder adds positive measured active energy and a route only with their respective
 permissions. A stable sync identifier and version protect retries, including a crash before

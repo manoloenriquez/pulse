@@ -54,6 +54,12 @@ final class RestNotifier {
 
     func cancel() { enqueue { await Self.clear() } }
 
+    /// Returns once the alert is really gone.
+    func cancelAndWait() async {
+        cancel()
+        await queue?.value
+    }
+
     /// One after the other, so that a cancellation can never be overtaken by the request before it.
     private func enqueue(_ work: @escaping @Sendable () async -> Void) {
         queue = Task { [queue] in

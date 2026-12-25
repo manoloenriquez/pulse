@@ -58,10 +58,10 @@ struct WorkoutReviewView: View {
             .screenBackground()
             .navigationTitle("Review").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Keep going") { dismiss() }.accessibilityIdentifier("finish.back") }
+                ToolbarItem(placement: .cancellationAction) { Button("Keep going") { dismiss() }.disabled(isSaving).accessibilityIdentifier("finish.back") }
                 // Far from Save, so neither is hit by mistake.
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Discard", role: .destructive) { asksToDiscard = true }.tint(Palette.caution).accessibilityIdentifier("finish.discard")
+                    Button("Discard", role: .destructive) { asksToDiscard = true }.tint(Palette.caution).disabled(isSaving).accessibilityIdentifier("finish.discard")
                 }
                 KeyboardDoneToolbar()
             }
@@ -116,7 +116,9 @@ struct WorkoutReviewView: View {
     }
 
     private func save() {
+        guard !isSaving else { return }
         isSaving = true
+        asksToDiscard = false
         onSaving(true)
         failed = false
         var result = draft

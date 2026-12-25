@@ -14,10 +14,18 @@ struct WorkoutBanner: View {
             } else if let unfinished = workouts.unfinished {
                 bar(symbol: unfinished.activity.symbolName, title: "Unfinished workout", hint: "Asks whether to finish or discard it") {
                     Text("From \(unfinished.start.formatted(.dateTime.weekday(.wide).hour().minute()))")
-                } trailing: { Text("Review").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.recovery).padding(.trailing, Space.l) }
+                } trailing: { review }
+            } else if workouts.isUnreadable {
+                bar(symbol: "exclamationmark.triangle", title: "Your last workout did not open", hint: "Asks whether to try again or discard it") {
+                    Text("Still stored on this iPhone")
+                } trailing: { review }
             }
         }
         .motionAware(value: workouts.isActive)
+    }
+
+    private var review: some View {
+        Text("Review").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.recovery).padding(.trailing, Space.l)
     }
 
     private func running(_ session: WorkoutSession) -> some View {

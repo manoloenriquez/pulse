@@ -125,6 +125,6 @@ nonisolated struct ReportData: Sendable {
     }
 
     @concurrent private static func workingSets(_ database: PulseDatabase, _ interval: DateInterval) async throws -> [ExerciseSet] {
-        try await database.sets(in: interval).filter { $0.kind == .working && $0.completedAt != nil }
+        try await database.countedSets(in: interval).filter { $0.kind == .working && $0.completedAt != nil }
     }
 }

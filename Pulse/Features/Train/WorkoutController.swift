@@ -31,6 +31,8 @@ final class WorkoutController {
     private(set) var session: WorkoutSession?
     /// Found after a long absence. The user decides whether it is finished or discarded.
     private(set) var unfinished: WorkoutSession?
+    /// A saved session exists but could not be opened. It stays on disk until it opens or the user discards it.
+    private(set) var isUnreadable = false
     private(set) var locationStatus = WorkoutLocationStatus.off
     /// Strain so far. `nil` without heart rate or without a complete profile.
     private(set) var load: StrainScore?
@@ -45,7 +47,16 @@ final class WorkoutController {
 
     var isActive: Bool { session != nil }
     /// A session is running, or an earlier one still waits for a decision. Starting another would overwrite it.
-    var isOccupied: Bool { session != nil || unfinished != nil }
+    var isOccupied: Bool { session != nil || needsDecision }
+    /// Something from an earlier session waits for the user.
+    var needsDecision: Bool { unfinished != nil || isUnreadable }
+
+    enum EndError: Error {
+        /// Another save or discard is still running.
+        case busy
+        /// The draft does not belong to the session that is open now.
+        case notCurrent
+    }
 
     @ObservationIgnored private let database: PulseDatabase
     @ObservationIgnored private let live: LiveMonitor
@@ -96,16 +107,19 @@ final class WorkoutController {
 
     /// Picks up a session that was running when the app was closed.
     func restore() async {
-        guard session == nil else { return }
+        guard session == nil, unfinished == nil else { return }
         await reference.loadLibrary()
         #if DEBUG
+        await TrainStage.storeUnreadable(in: database)
         if let staged = await TrainStage.session(now: now, database: database, reference: reference) {
             if staged.isStale(at: now) { unfinished = staged } else { await begin(staged) }
             return
         }
         #endif
         do {
-            guard let data = try await database.activeSession() else { return activityController.end() }
+            let data = try await database.activeSession()
+            isUnreadable = false
+            guard let data else { return activityController.end() }
             let stored = try StoredWorkoutSession(data: data).session
             guard stored.isRunning || stored.isPaused else { return try await clear() }
             if stored.isStale(at: now) {
@@ -116,6 +130,7 @@ final class WorkoutController {
             }
         } catch {
             activityController.end()
+            isUnreadable = true
             Self.log.error("Could not restore the workout: \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -165,7 +180,7 @@ final class WorkoutController {
     }
 
     private func begin(_ new: WorkoutSession, isResuming: Bool = false) async {
-        guard session == nil, unfinished == nil else { return }
+        guard !isOccupied else { return }
         session = new
         if reference.exercises.isEmpty { await reference.loadLibrary() }
         await reference.loadPrevious(new.strength.items.map(\.exerciseID), excluding: nil, before: new.start)
@@ -239,7 +254,7 @@ final class WorkoutController {
     private func receive(_ sample: HeartRateSample) {
         guard let session, sample.quality != .suspect, sample.timestamp >= session.start else { return }
         lastReading = (sample.bpm, sample.timestamp)
-        if session.isRunning {
+        if session.isRunning, !history.priority.disabled.contains(sample.sourceID) {
             liveLoad?.add(bpm: sample.bpm, at: sample.timestamp, sourceID: sample.sourceID, pauses: session.pauses)
             let score = liveLoad?.score
             // The screen shows whole numbers; anything finer would only cause needless redraws.
@@ -409,6 +424,10 @@ final class WorkoutController {
 
     /// Stores the workout, ends the session and offers it to Apple Health.
     func save(_ draft: Draft) async throws {
+        guard !isEnding else { throw EndError.busy }
+        guard draft.id == (session ?? unfinished)?.id else { throw EndError.notCurrent }
+        isEnding = true
+        defer { isEnding = false }
         var workout = draft.workout
         let span = DateInterval(start: workout.start.addingTimeInterval(-60), end: max(workout.end, workout.start))
         let minutes = try await database.heartRateMinutes(in: span, priority: history.priority)
@@ -423,14 +442,19 @@ final class WorkoutController {
         await health.export(workout)
     }
 
-    func discard() async throws { try await clear() }
+    func discard() async throws {
+        guard !isEnding else { throw EndError.busy }
+        isEnding = true
+        defer { isEnding = false }
+        try await clear()
+    }
 
     /// Saves the workout and stops listening, before this object graph is replaced. `restore()` picks it up again.
     func suspend() async {
         await persist()
         isSuspended = true
         stopWork()
-        restNotifier.cancel()
+        await restNotifier.cancelAndWait()
         activityController.end()
     }
 
@@ -442,9 +466,8 @@ final class WorkoutController {
     private func clear() async throws { try await end { [database] in try await database.saveActiveSession(nil) } }
 
     /// `removal` takes the stored session away. Nothing here changes unless that works.
+    /// Callers other than `restore()` set `isEnding` first, so that only one of them can be under way.
     private func end(_ removal: () async throws -> Void) async throws {
-        isEnding = true
-        defer { isEnding = false }
         await writer?.value
         try await removal()
         stopWork()
@@ -452,6 +475,7 @@ final class WorkoutController {
         activityController.end()
         session = nil
         unfinished = nil
+        isUnreadable = false
         updateSimulatedEffort()
         liveLoad = nil
         lastReading = nil
