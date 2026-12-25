@@ -34,7 +34,6 @@ final class HealthController {
     private let observers = HealthObservers()
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var active = false
-    @ObservationIgnored private var deferredExports: Set<UUID> = []
     private let database: PulseDatabase
 
     init(database: PulseDatabase, preferences: Preferences, isDemo: Bool) {
@@ -74,13 +73,19 @@ final class HealthController {
         try? await source.requestSharing()
         let isAllowed = await source.canShareWorkouts()
         preferences.exportsWorkouts = isAllowed
+        preferences.exportsSince = isAllowed ? .now : nil
         return isAllowed
+    }
+
+    func disableExport() {
+        preferences.exportsWorkouts = false
+        preferences.exportsSince = nil
+        exportError = nil
     }
 
     func disconnect() async {
         guard let source else { return }
         preferences.usesHealthKit = false
-        deferredExports.removeAll()
         await stop()
         do {
             try await source.store.disableAllBackgroundDelivery()
@@ -107,16 +112,15 @@ final class HealthController {
 
     func sync() async {
         guard active, preferences.usesHealthKit else { return }
-        if !preferences.exportsWorkouts { deferredExports.removeAll() }
-        for id in deferredExports {
-            do {
-                if let workout = try await database.workout(id: id) { await export(workout) }
-                else { deferredExports.remove(id) }
-            } catch {
-                exportError = "Pulse couldn’t open your workout. Try again."
-            }
-        }
+        await exportMissed()
         await sync(budget: nil)
+    }
+
+    /// Workouts that could not be written when they ended, for example because the iPhone was locked.
+    private func exportMissed() async {
+        guard preferences.exportsWorkouts, let since = preferences.exportsSince, since < .now,
+              let workouts = try? await database.workouts(in: DateInterval(start: since, end: .now)) else { return }
+        for workout in workouts where workout.origin != .imported && workout.exportedHealthKitID == nil { await export(workout) }
     }
 
     private func sync(budget: Duration?) async {
@@ -146,13 +150,12 @@ final class HealthController {
     func export(_ workout: Workout) async {
         guard let engine, active, preferences.usesHealthKit, preferences.exportsWorkouts else { return }
         exportError = nil
-        deferredExports.remove(workout.id)
         do {
             try await engine.export(workout, enabled: preferences.exportsWorkouts, isDemo: preferences.isDemo)
         } catch HKError.errorDatabaseInaccessible {
-            deferredExports.insert(workout.id)
+            // The next sync tries again.
         } catch {
-            exportError = "Your workout is saved in Pulse. Try saving it to Apple Health again."
+            exportError = "A workout could not be saved to Apple Health. It is safe in Pulse, which tries again the next time you open it."
         }
     }
 }

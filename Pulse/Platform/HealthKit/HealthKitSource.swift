@@ -18,7 +18,8 @@ nonisolated struct HealthKitSource: HealthDataSource {
     }
 
     func requestSharing() async throws {
-        try await store.requestAuthorization(toShare: [.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.activeEnergyBurned)],
+        try await store.requestAuthorization(toShare: [.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.activeEnergyBurned),
+                                                       HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling)],
                                              read: [])
     }
 
@@ -41,7 +42,8 @@ nonisolated struct HealthKitSource: HealthDataSource {
                 guard revision.source.bundleIdentifier != bundleID else { continue }
                 let source = HealthSource(bundle: revision.source.bundleIdentifier, name: revision.source.name,
                                           product: revision.productType)
-                let value = try await value(of: sample, for: type)
+                // A kind of sleep added in a later iOS is skipped instead of blocking everything after it.
+                guard let value = try await value(of: sample, for: type) else { continue }
                 records.append(HealthRecord(id: sample.uuid, start: sample.startDate, end: sample.endDate, source: source,
                                             timeZoneIdentifier: sample.metadata?[HKMetadataKeyTimeZone] as? String,
                                             value: value))
@@ -52,7 +54,7 @@ nonisolated struct HealthKitSource: HealthDataSource {
         } catch HKError.errorDatabaseInaccessible { throw HealthSyncError.locked }
     }
 
-    private func value(of sample: HKSample, for type: HealthRecordType) async throws -> HealthRecord.Value {
+    private func value(of sample: HKSample, for type: HealthRecordType) async throws -> HealthRecord.Value? {
         switch (type, sample) {
         case (.quantity(.mindfulMinutes), _):
             return .quantity(sample.endDate.timeIntervalSince(sample.startDate) / 60)
@@ -66,7 +68,7 @@ nonisolated struct HealthKitSource: HealthDataSource {
             case .asleepDeep: return .sleep(.deep)
             case .asleepREM: return .sleep(.rem)
             case .asleepUnspecified: return .sleep(.asleepUnspecified)
-            default: throw HealthSyncError.invalidPage
+            default: return nil
             }
         case (.heartbeatSeries, let sample as HKHeartbeatSeriesSample):
             var beats: [Heartbeat] = []

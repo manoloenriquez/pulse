@@ -36,6 +36,37 @@ TEST_RUNNER_SCREENSHOTS=/tmp/pulse TEST_RUNNER_APPEARANCE=light \
 
 `TEST_RUNNER_TEXT_SIZE=UICTContentSizeCategoryAccessibilityL` sets a larger text size.
 
+`WidgetTour` photographs the widgets in the system's widget gallery.
+
+## App lock
+
+`LockTour` turns the lock on, leaves and returns with a sheet open, relaunches, and checks that nothing behind the
+cover can be seen or read by VoiceOver. It is skipped unless `TEST_RUNNER_FACE_ID=1` is set. Enrol Face ID on the
+simulator first (Features > Face ID > Enrolled) and choose *Matching Face* whenever the prompt appears, or send it:
+
+```sh
+xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit.enrollmentChanged
+xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.pearl.match
+```
+
+## Performance
+
+Measured on 2026-12-25 with a Release build, four months of demo data, iPhone 18 Pro Max simulator on a busy Mac.
+Simulator numbers show that nothing is badly wrong. They do not predict an iPhone.
+
+| What | Result |
+| --- | --- |
+| First demo start: generate 120 days, calculate every score | about 7 s, once, with progress shown |
+| Later starts: opening, checking and reading the database | about 0.1 s |
+| Today on screen, sensor sending every second | 0 to 3% CPU |
+| Memory footprint | 44 MB, peak 45 MB |
+| One year of minute heart rate for a chart, 200,000 samples (test `yearChart`) | limit 850 ms |
+
+`PerformanceTests` repeats the launch, scrolling and idle measurements. On an iPhone, use the Time Profiler, Hangs and
+Energy templates in Instruments. Battery use needs the overnight comparison in
+[PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md#7-battery).
+
 ## Rules
 
 - Use Swift Testing for logic and XCTest only for UI automation.

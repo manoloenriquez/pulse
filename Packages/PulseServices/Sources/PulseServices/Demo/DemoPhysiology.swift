@@ -341,11 +341,11 @@ struct DemoPhysiology: Sendable {
                                            rmssd: rmssd * (0.74 - tension * 0.022) * random.uniform(0.88...1.12), random: &random))
             }
         }
-        for (hour, value) in steps {
+        for (hour, value) in steps.sorted(by: { $0.key < $1.key }) {
             let start = wake.addingTimeInterval(Double(hour) * 3600)
             add(.steps, value.rounded(), from: start, to: start.addingTimeInterval(3600), result: &result, source: Self.phoneID)
         }
-        for (hour, value) in energy {
+        for (hour, value) in energy.sorted(by: { $0.key < $1.key }) {
             let start = wake.addingTimeInterval(Double(hour) * 3600)
             add(.activeEnergy, value.rounded(), from: start, to: start.addingTimeInterval(3600), result: &result, source: Self.phoneID)
         }

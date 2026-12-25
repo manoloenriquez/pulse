@@ -25,6 +25,10 @@ final class AppModel {
     let notifications: NotificationScheduler
     private(set) var phase: Phase = .launching
     private(set) var services: AppServices?
+    /// Told once, on whatever screen is open. Used when an action replaced the screens that started it.
+    var notice: Notice?
+
+    struct Notice: Equatable { let title: String, text: String }
 
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private var launchTask: Task<Void, Never>?
@@ -53,6 +57,8 @@ final class AppModel {
         if let appearance = arguments.appearance { preferences.appearance = appearance }
         notifications = NotificationScheduler(preferences: preferences)
         if let link = arguments.link { router.open(link) }
+        // An export that was being shared when the app was closed.
+        DataSettingsView.clearTemporaryFiles()
     }
 
     /// Safe to call from both the app delegate (background launches) and the first scene.
@@ -84,12 +90,41 @@ final class AppModel {
     func retry() { launchTask = Task { await open(isDemo: preferences.isDemo) } }
 
     func deleteEverything() async throws {
-        try await services?.deleteEverything()
+        publisher?.cancel()
+        do {
+            try await services?.deleteEverything()
+        } catch {
+            // Nothing is running any more, so start again with whatever is still there.
+            services = nil
+            await open(isDemo: preferences.isDemo)
+            throw error
+        }
+        services = nil
+        DataSettingsView.clearTemporaryFiles()
         notifications.cancelAll()
         preferences.reset()
         router.reset()
         WidgetCenter.shared.reloadAllTimelines()
         await open(isDemo: false)
+    }
+
+    /// Throws while nothing has changed yet if the file is no usable backup. After that the result arrives as a notice,
+    /// because every screen is rebuilt.
+    func restore(from file: URL) async throws {
+        guard let services, !services.isDemo else { return }
+        try await services.database.checkBackup(file)
+        publisher?.cancel()
+        phase = .launching
+        await services.stop()
+        self.services = nil
+        var result = Notice(title: "Backup restored", text: "Your data is back.")
+        do { try await services.database.restore(from: file) } catch {
+            Self.log.error("Restore failed: \(error.localizedDescription, privacy: .public)")
+            result = Notice(title: "The backup was not restored", text: "Your data is unchanged. Check that there is enough free storage and try again.")
+        }
+        router.reset()
+        await open(isDemo: false)
+        notice = result
     }
 
     func becameActive() async {

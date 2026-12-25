@@ -15,6 +15,8 @@ public actor RollupCoordinator {
     private let now: @Sendable () -> Date
     private var isRunning = false
     private var needsAnotherPass = false
+    private var isStopped = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
 
     public init(database: PulseDatabase, now: @escaping @Sendable () -> Date = { Date() }) {
         self.database = database
@@ -24,13 +26,25 @@ public actor RollupCoordinator {
     /// Recomputes everything that is out of date, plus today.
     /// Overlapping calls are folded into one extra pass instead of running twice.
     public func refresh(progress: (@Sendable (Double) -> Void)? = nil) async throws {
+        guard !isStopped else { throw CancellationError() }
         guard !isRunning else { needsAnotherPass = true; return }
         isRunning = true
-        defer { isRunning = false }
+        defer {
+            isRunning = false
+            waiting.forEach { $0.resume() }
+            waiting = []
+        }
         repeat {
             needsAnotherPass = false
             try await pass(progress: progress)
         } while needsAnotherPass
+    }
+
+    /// Returns once nothing is being written any more. This coordinator cannot be used again.
+    public func stop() async {
+        isStopped = true
+        guard isRunning else { return }
+        await withCheckedContinuation { waiting.append($0) }
     }
 
     private func pass(progress: (@Sendable (Double) -> Void)?) async throws {
@@ -57,6 +71,7 @@ public actor RollupCoordinator {
 
         for (index, day) in days.enumerated() {
             try Task.checkCancellation()
+            if isStopped { throw CancellationError() }
             let window = DayRange(day - Self.lookback, day - 1)
             // Load only what the previous iteration did not already produce.
             let missing = loadedThrough.map { DayRange($0 + 1, max($0 + 1, day - 1)) } ?? window

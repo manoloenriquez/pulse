@@ -62,6 +62,18 @@ struct HealthWorkoutTests {
         #expect(try await db.route(for: second.id).count == 1)
     }
 
+    @Test func aWorkoutRecordedInPulseIsExported() async throws {
+        let db = try PulseDatabase.inMemory()
+        let source = HealthFixture([.workout])
+        await source.allowSharing()
+        var session = WorkoutSession(activity: .indoorRun, start: healthDate, timeZoneIdentifier: "GMT")
+        session.finish(at: healthDate.addingTimeInterval(600))
+        let workout = try #require(session.workout(sourceID: .derived))
+        try await db.save(workout: workout)
+        try await HealthSyncEngine(database: db, source: source).export(workout, enabled: true, isDemo: false)
+        #expect(await source.exports == [workout.id])
+    }
+
     @Test func guardsExportAndSkipsReturnedUUID() async throws {
         let db = try PulseDatabase.inMemory()
         let source = HealthFixture([.workout])

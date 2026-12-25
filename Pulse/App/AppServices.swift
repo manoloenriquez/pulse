@@ -31,9 +31,12 @@ final class AppServices {
         coordinator = RollupCoordinator(database: database)
         refresher = SummaryRefresher(database: database, coordinator: coordinator)
         provider = isDemo ? SimulatedWearableProvider(scenario: preferences.demoScenario, seed: 11) : BluetoothWearableProvider()
-        recorder = RecordingService(database: database, provider: provider)
+        let live = LiveMonitor(provider: provider)
+        self.live = live
+        recorder = RecordingService(database: database, provider: provider) { [weak live] isSaving in
+            Task { @MainActor in live?.isSaving = isSaving }
+        }
         history = HistoryStore(database: database, now: now)
-        live = LiveMonitor(provider: provider)
         // The demo graph has no way to reach Apple Health at all.
         health = HealthController(database: database, preferences: preferences, isDemo: isDemo)
         workouts = WorkoutController(database: database, live: live, history: history, health: health, preferences: preferences, isDemo: isDemo)
@@ -64,6 +67,7 @@ final class AppServices {
         await provider.disconnect()
         await refresher.stop()
         await health.stop()
+        await coordinator.stop()
     }
 
     /// The simulated sensor connects by itself so that live screens have something to show.
@@ -73,11 +77,11 @@ final class AppServices {
     }
 
     /// Removes everything recorded or derived on this iPhone, including what widgets show.
+    /// Everything that writes has to stop first; this graph cannot be used afterwards.
     func deleteEverything() async throws {
-        // Otherwise a running workout would save itself again.
-        try await workouts.discard()
         await provider.disconnect()
         for device in history.devices { await provider.forget(device.id) }
+        await stop()
         try await database.deleteEverything()
         try await database.noteTimeZone(.current, at: now())
         WidgetSnapshotStore.delete()

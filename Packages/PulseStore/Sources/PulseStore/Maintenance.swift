@@ -84,29 +84,42 @@ extension PulseDatabase {
     }
 
     /// Validate and copy from the same pinned read snapshot. SQLite rolls back a failed backup.
+    /// Throws unless `restore(from:)` would accept the file. Changes nothing.
+    public func checkBackup(_ file: URL) async throws {
+        try checkDestination(file)
+        try await writer.read { current in try Self.withValidBackup(file, matching: current) { _ in } }
+    }
+
+    /// Replaces everything with the backup. Apple Health positions belong to the iPhone that made the backup,
+    /// so the next sync reads the whole window again; records that are already here are recognised.
     public func restore(from file: URL) async throws {
         try checkDestination(file)
         try await writer.barrierWriteWithoutTransaction { destination in
-            var config = Configuration()
-            config.readonly = true
-            let source = try DatabaseQueue(path: file.path, configuration: config)
-            try source.read { db in
-                try Schema.validate(db, complete: true)
-                func definitions(_ database: Database) throws -> [String] {
-                    try String.fetchAll(
-                        database,
-                        sql: "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name"
-                    )
-                }
-                guard try String.fetchAll(db, sql: "PRAGMA integrity_check") == ["ok"],
-                    try Row.fetchOne(db, sql: "PRAGMA foreign_key_check") == nil,
-                    try definitions(db) == definitions(destination),
-                    try Int.fetchOne(db, sql: "SELECT count(*) FROM revision") == 1
-                else { throw StoreError.invalidBackup }
-                try db.backup(to: destination)
-            }
+            try Self.withValidBackup(file, matching: destination) { try $0.backup(to: destination) }
+            try destination.execute(sql: "DELETE FROM sync_checkpoint")
         }
         publish(Set(StoreDomain.allCases))
+    }
+
+    private static func withValidBackup(_ file: URL, matching current: Database, _ body: (Database) throws -> Void) throws {
+        var config = Configuration()
+        config.readonly = true
+        let source = try DatabaseQueue(path: file.path, configuration: config)
+        try source.read { db in
+            try Schema.validate(db, complete: true)
+            func definitions(_ database: Database) throws -> [String] {
+                try String.fetchAll(
+                    database,
+                    sql: "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                )
+            }
+            guard try String.fetchAll(db, sql: "PRAGMA integrity_check") == ["ok"],
+                try Row.fetchOne(db, sql: "PRAGMA foreign_key_check") == nil,
+                try definitions(db) == definitions(current),
+                try Int.fetchOne(db, sql: "SELECT count(*) FROM revision") == 1
+            else { throw StoreError.invalidBackup }
+            try body(db)
+        }
     }
 }
 

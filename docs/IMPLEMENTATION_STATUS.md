@@ -25,14 +25,14 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 - [x] Journal, Trends, insights, reports
 
 ## System
-- [~] Widgets
+- [~] Widgets (Home Screen gallery seen in the simulator; Lock Screen not)
 - [~] Live Activity (seen in the simulator, not on an iPhone)
 - [~] App Intents
 - [~] Notifications (planning tested, delivery not)
-- [x] App lock
+- [x] App lock (simulated Face ID)
 
 ## Quality
-- [ ] UI test flows
-- [ ] Accessibility pass
-- [ ] Performance pass
+- [x] UI test flows: onboarding, navigation, links, details, workouts, strength, journal, settings, sensor problems, deletion
+- [~] Accessibility: automated audit, largest text sizes, light and dark, Reduce Motion in code. No session with VoiceOver on an iPhone
+- [~] Performance: launch, scrolling, idle CPU and memory in the simulator. No battery measurement
 - [ ] Independent review and fixes

@@ -211,9 +211,9 @@ public actor HealthSyncEngine {
         defer { exporting.remove(workout.id) }
         guard let saved = try await database.workout(id: workout.id), saved.origin != .imported,
               saved.exportedHealthKitID == nil, saved.end > saved.start else { return }
+        // Workouts recorded or entered in Pulse carry no device source. Only a simulated one must never leave.
         let kind = try await database.sources().first { $0.id == saved.sourceID }?.kind
-        guard kind != .simulated, kind != nil || saved.sourceID == .manual,
-              await source.canShareWorkouts() else { return }
+        guard kind != .simulated, await source.canShareWorkouts() else { return }
         let route = try await database.route(for: saved.id)
         let id = try await source.save(saved, route: route)
         guard var current = try await database.workout(id: saved.id) else { return }

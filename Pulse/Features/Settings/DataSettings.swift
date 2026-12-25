@@ -62,9 +62,10 @@ struct HealthSettingsView: View {
                 }
                 Section {
                     Toggle("Save workouts to Apple Health", isOn: Binding { preferences.exportsWorkouts } set: { isOn in
-                        if isOn { Task { exportDenied = await !health.enableExport() } } else { preferences.exportsWorkouts = false }
+                        if isOn { Task { exportDenied = await !health.enableExport() } } else { health.disableExport() }
                     })
                 } footer: {
+                    if let error = health.exportError { Text(error).foregroundStyle(Palette.caution) }
                     Text(exportDenied ? "Saving was not allowed. You can change it for Pulse in the Health app." : "Only workouts you record in Pulse are written. Imported and demo workouts never are.")
                 }
                 Section {
@@ -297,16 +298,13 @@ struct DataSettingsView: View {
     }
 
     private func restore(_ url: URL) async throws {
-        guard let services else { return }
         let isScoped = url.startAccessingSecurityScopedResource()
         defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-        try await services.database.restore(from: url)
-        try await services.coordinator.refresh()
-        message = ("Backup restored", "Your data is back.")
+        try await model.restore(from: url)
     }
 
-    private static var temporaryFolder: URL { URL.temporaryDirectory.appending(path: "export", directoryHint: .isDirectory) }
-    private static func clearTemporaryFiles() { try? FileManager.default.removeItem(at: temporaryFolder) }
+    static var temporaryFolder: URL { URL.temporaryDirectory.appending(path: "export", directoryHint: .isDirectory) }
+    static func clearTemporaryFiles() { try? FileManager.default.removeItem(at: temporaryFolder) }
 
     /// The file coordinator hands out a zipped copy of a directory.
     @concurrent private static func zip(_ directory: URL) async throws -> URL {

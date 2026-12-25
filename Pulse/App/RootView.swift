@@ -14,7 +14,8 @@ struct RootView: View {
         }
         .preferredColorScheme(preferences.appearance.colorScheme)
         .tint(Palette.recovery)
-        .appLock(isEnabled: preferences.isAppLockEnabled && model.phase == .ready)
+        .appLock(preferences)
+        .alert(model.notice?.title ?? "", isPresented: Binding { model.notice != nil } set: { if !$0 { model.notice = nil } }) { Button("OK") {} } message: { Text(model.notice?.text ?? "") }
         .onOpenURL { url in
             if let link = DeepLink(url) { router.open(link) }
         }
@@ -74,9 +75,9 @@ struct MainTabs: View {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.symbol, value: tab) {
                     NavigationStack(path: Binding(get: { router.path(for: tab) }, set: { router.paths[tab] = $0 })) {
-                        root(tab).modifier(DemoLabel())
+                        root(tab).modifier(StatusLabels())
                             .safeAreaInset(edge: .bottom, spacing: 0) { WorkoutBanner() }
-                            .navigationDestination(for: Route.self) { destination($0).modifier(DemoLabel()) }
+                            .navigationDestination(for: Route.self) { destination($0).modifier(StatusLabels()) }
                     }
                 }
             }
@@ -120,10 +121,28 @@ struct MainTabs: View {
     }
 }
 
-private struct DemoLabel: ViewModifier {
+/// What has to be known on every main screen.
+private struct StatusLabels: ViewModifier {
     @Environment(\.services) private var services
+    @Environment(LiveMonitor.self) private var live
+
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .top, spacing: 0) { if services?.isDemo == true { DemoBanner() } }
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                if services?.isDemo == true { DemoBanner() }
+                if !live.isSaving { StorageBanner() }
+            }
+        }
+    }
+}
+
+private struct StorageBanner: View {
+    var body: some View {
+        Label("New readings are not being saved. Check the free space on your iPhone.", systemImage: "externaldrive.badge.exclamationmark")
+            .font(.footnote.weight(.medium)).foregroundStyle(Palette.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Space.l).padding(.vertical, Space.s)
+            .background(Palette.background, ignoresSafeAreaEdges: [])
     }
 }
 

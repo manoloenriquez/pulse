@@ -34,6 +34,7 @@ struct RouteMap: View, Equatable {
     var isLive = false
     var isInteractive = false
     @State private var camera: MapCameraPosition = .automatic
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     nonisolated static func == (a: Self, b: Self) -> Bool { a.segments == b.segments && a.isLive == b.isLive && a.isInteractive == b.isInteractive }
 
@@ -55,7 +56,7 @@ struct RouteMap: View, Equatable {
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControlVisibility(.hidden)
         .onAppear(perform: aim)
-        .onChange(of: latest) { if isLive { withAnimation(.easeInOut(duration: 1)) { aim() } } }
+        .onChange(of: latest) { if isLive { withAnimation(reduceMotion ? nil : .easeInOut(duration: 1)) { aim() } } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isLive ? "Map of your position" : "Map of the route")
     }

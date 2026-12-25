@@ -22,10 +22,16 @@ public actor RecordingService {
     private var lastWrite = Date.distantPast
     private var knownDevices: [UUID: WearableDevice] = [:]
     private var consumer: Task<Void, Never>?
-    /// Readings that could not be stored. Zero in normal operation; shown in diagnostics.
-    public private(set) var failedWrites = 0
+    private let savingChanged: @Sendable (Bool) -> Void
+    /// False after a failed write, for example when the iPhone is full, until the readings held back are stored.
+    public private(set) var isSaving = true {
+        didSet { if isSaving != oldValue { savingChanged(isSaving) } }
+    }
 
-    public init(database: PulseDatabase, provider: any WearableProvider, batchInterval: TimeInterval = 10) {
+    /// `savingChanged` is called when saving starts to fail and when it works again.
+    public init(database: PulseDatabase, provider: any WearableProvider, batchInterval: TimeInterval = 10,
+                savingChanged: @escaping @Sendable (Bool) -> Void = { _ in }) {
+        self.savingChanged = savingChanged
         self.database = database
         self.provider = provider
         self.batchInterval = batchInterval
@@ -55,8 +61,11 @@ public actor RecordingService {
     }
 
     public func stop() async {
-        consumer?.cancel()
+        let last = consumer
         consumer = nil
+        last?.cancel()
+        // An update may still be on its way to the store.
+        await last?.value
         await write()
     }
 
@@ -103,18 +112,22 @@ public actor RecordingService {
         pendingHeartRate = []
         pendingRuns = []
         lastWrite = samples.last?.timestamp ?? lastWrite
+        var isStored = true
         do {
             if !samples.isEmpty { _ = try await database.insert(heartRate: samples) }
         } catch {
             keep(&pendingHeartRate, samples)
             failed("heart rate", error)
+            isStored = false
         }
         do {
             if !runs.isEmpty { try await database.insert(rr: runs) }
         } catch {
             keep(&pendingRuns, runs)
             failed("intervals", error)
+            isStored = false
         }
+        isSaving = isStored
     }
 
     /// Puts an unsaved batch back in front, oldest first. Inserts are idempotent, so retrying is safe.
@@ -127,7 +140,6 @@ public actor RecordingService {
     }
 
     private func failed(_ what: String, _ error: any Error) {
-        failedWrites += 1
         Self.log.error("Could not store \(what, privacy: .public): \(error.localizedDescription, privacy: .public)")
     }
 }

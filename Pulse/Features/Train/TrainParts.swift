@@ -99,6 +99,7 @@ struct WorkoutRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(workout.displayTitle).font(.body.weight(.medium)).foregroundStyle(Palette.textPrimary).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 Text(detail).font(.subheadline).foregroundStyle(Palette.textSecondary)
+                if typeSize.isAccessibilitySize { Text(date).font(.subheadline).foregroundStyle(Palette.textSecondary) }
             }
             Spacer(minLength: Space.s)
             if !typeSize.isAccessibilitySize { Text(date).font(.subheadline).foregroundStyle(Palette.textSecondary) }

@@ -109,13 +109,18 @@ nonisolated extension HealthKitSource {
                  HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: pause.end, duration: 0), metadata: nil)]
             }
             if !events.isEmpty { try await builder.addWorkoutEvents(events) }
-            let energy = HKQuantityType(.activeEnergyBurned)
-            if let kcal = workout.activeEnergyKilocalories, kcal.isFinite, kcal > 0,
-               store.authorizationStatus(for: energy) == .sharingAuthorized {
-                let sample = HKQuantitySample(type: energy, quantity: HKQuantity(unit: .kilocalorie(), doubleValue: kcal),
-                                              start: workout.start, end: workout.end,
-                                              metadata: [HKMetadataKeySyncIdentifier: key + ".energy", HKMetadataKeySyncVersion: 1])
+            func add(_ value: Double?, _ unit: HKUnit, as identifier: HKQuantityTypeIdentifier, name: String) async throws {
+                let type = HKQuantityType(identifier)
+                guard let value, value.isFinite, value > 0, store.authorizationStatus(for: type) == .sharingAuthorized else { return }
+                let sample = HKQuantitySample(type: type, quantity: HKQuantity(unit: unit, doubleValue: value), start: workout.start, end: workout.end,
+                                              metadata: [HKMetadataKeySyncIdentifier: key + "." + name, HKMetadataKeySyncVersion: 1])
                 try await builder.addSamples([sample])
+            }
+            try await add(workout.activeEnergyKilocalories, .kilocalorie(), as: .activeEnergyBurned, name: "energy")
+            switch workout.activity {
+            case .outdoorRun, .indoorRun, .walk, .hiking: try await add(workout.distanceMeters, .meter(), as: .distanceWalkingRunning, name: "distance")
+            case .cycling: try await add(workout.distanceMeters, .meter(), as: .distanceCycling, name: "distance")
+            default: break
             }
             let routeType = HKSeriesType.workoutRoute()
             if !route.isEmpty, store.authorizationStatus(for: routeType) == .sharingAuthorized,

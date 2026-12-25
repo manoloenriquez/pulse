@@ -16,6 +16,8 @@ final class LiveMonitor {
     private(set) var latest: Reading?
     /// The last ten minutes, for the live trace.
     private(set) var recent: [Reading] = []
+    /// False while the readings cannot be written, which in practice means that the iPhone is full.
+    var isSaving = true
 
     @ObservationIgnored private var consumer: Task<Void, Never>?
 

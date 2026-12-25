@@ -58,6 +58,8 @@ final class Preferences {
     var showsHealthOnLockScreen: Bool { didSet { defaults.set(showsHealthOnLockScreen, forKey: "lockscreen.values") } }
     var usesHealthKit: Bool { didSet { defaults.set(usesHealthKit, forKey: "healthkit.enabled") } }
     var exportsWorkouts: Bool { didSet { defaults.set(exportsWorkouts, forKey: "healthkit.export") } }
+    /// Workouts that ended after this moment belong in Apple Health. Older ones stay where they are.
+    var exportsSince: Date? { didSet { defaults.set(exportsSince, forKey: "healthkit.export.since") } }
     var isTodayCompact: Bool { didSet { defaults.set(isTodayCompact, forKey: "today.compact") } }
     var todaySections: [TodaySection] { didSet { store(todaySections, "today.sections") } }
     var hiddenTodaySections: Set<TodaySection> { didSet { store(hiddenTodaySections, "today.hidden") } }
@@ -78,6 +80,7 @@ final class Preferences {
         showsHealthOnLockScreen = defaults.bool(forKey: "lockscreen.values")
         usesHealthKit = defaults.bool(forKey: "healthkit.enabled")
         exportsWorkouts = defaults.bool(forKey: "healthkit.export")
+        exportsSince = defaults.object(forKey: "healthkit.export.since") as? Date
         isTodayCompact = defaults.bool(forKey: "today.compact")
         let saved: [TodaySection] = Self.load("today.sections", defaults) ?? []
         // Sections added in a later version appear at the end instead of disappearing.
@@ -91,7 +94,7 @@ final class Preferences {
 
     func reset() {
         for key in ["onboarding.completed", "mode.demo", "demo.scenario", "appearance", "lock.enabled", "lockscreen.values", "healthkit.enabled",
-                    "healthkit.export", "today.compact", "today.sections", "today.hidden", "today.pinned", "notifications", "retention.days"] {
+                    "healthkit.export", "healthkit.export.since", "today.compact", "today.sections", "today.hidden", "today.pinned", "notifications", "retention.days"] {
             defaults.removeObject(forKey: key)
         }
         let fresh = Preferences(defaults: defaults)
@@ -103,6 +106,7 @@ final class Preferences {
         showsHealthOnLockScreen = false
         usesHealthKit = false
         exportsWorkouts = false
+        exportsSince = nil
         isTodayCompact = false
         todaySections = fresh.todaySections
         hiddenTodaySections = []

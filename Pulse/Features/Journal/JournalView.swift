@@ -8,6 +8,7 @@ struct JournalView: View {
     @State private var store = JournalStore()
     @State private var showsManage = false
     @State private var retry = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var shown: LocalDay { day ?? history.today }
 
@@ -19,7 +20,7 @@ struct JournalView: View {
                     content
                     JournalMonthOverview(selected: shown) { picked in
                         day = picked
-                        withAnimation(.settle) { proxy.scrollTo("top", anchor: .top) }
+                        withAnimation(reduceMotion ? nil : .settle) { proxy.scrollTo("top", anchor: .top) }
                     }
                 }
                 .padding(Space.l)

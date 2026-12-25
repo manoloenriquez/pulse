@@ -57,7 +57,11 @@ private struct Fixture {
     try await db.backup(to: fixture.backup)
     #expect(!FileManager.default.fileExists(atPath: fixture.backup.path + "-wal"))
     try await db.insert(heartRate: [sample(1)])
+    try await db.setCheckpoint("health.steps", data: Data([1]))
+    try await db.checkBackup(fixture.backup)
+    #expect(try await db.heartRateMinutes(in: window).first?.count == 2, "Checking must not change anything")
     try await db.restore(from: fixture.backup)
+    #expect(try await db.checkpoint("health.steps") == nil)
     #expect(try await db.heartRateMinutes(in: window).first?.count == 1)
     try await db.insert(heartRate: [sample(2)])
     #expect(try await db.heartRateMinutes(in: window).first?.count == 2)
@@ -72,6 +76,7 @@ private struct Fixture {
     try fixture.create("PRAGMA user_version=99")
     await #expect(throws: StoreError.newerSchema) { try await db.restore(from: fixture.file) }
     try Data("not SQLite".utf8).write(to: fixture.backup)
+    await #expect(throws: (any Error).self) { try await db.checkBackup(fixture.backup) }
     await #expect(throws: (any Error).self) { try await db.restore(from: fixture.backup) }
     #expect(try await db.latestHeartRate() == sample())
 }
