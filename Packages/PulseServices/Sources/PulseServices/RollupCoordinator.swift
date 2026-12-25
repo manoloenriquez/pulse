@@ -1,0 +1,131 @@
+import Foundation
+import PulseCore
+import PulseMetrics
+import PulseStore
+
+/// Turns stored measurements into daily summaries, off the main actor, only for days that need it.
+///
+/// A write marks its day dirty. Because baselines, debt and training load look back up to 60 days,
+/// each dirty day also invalidates the 60 days after it, so days are recomputed in order.
+public actor RollupCoordinator {
+    static let lookback = 60
+
+    private let database: PulseDatabase
+    private let engine = DailyMetricsEngine()
+    private let now: @Sendable () -> Date
+    private var isRunning = false
+    private var needsAnotherPass = false
+
+    public init(database: PulseDatabase, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.database = database
+        self.now = now
+    }
+
+    /// Recomputes everything that is out of date, plus today.
+    /// Overlapping calls are folded into one extra pass instead of running twice.
+    public func refresh(progress: (@Sendable (Double) -> Void)? = nil) async throws {
+        guard !isRunning else { needsAnotherPass = true; return }
+        isRunning = true
+        defer { isRunning = false }
+        repeat {
+            needsAnotherPass = false
+            try await pass(progress: progress)
+        } while needsAnotherPass
+    }
+
+    private func pass(progress: (@Sendable (Double) -> Void)?) async throws {
+        let moment = now()
+        let timeline = try await database.timeZoneTimeline()
+        let today = timeline.day(for: moment)
+        let dirty = try await database.dirtyDays().filter { $0.day <= today }
+        let generations = Dictionary(uniqueKeysWithValues: dirty.map { ($0.day, $0.generation) })
+
+        // Union of [d, d + lookback], clipped to today. Iterating ordinals keeps them ascending.
+        var days: [LocalDay] = []
+        for entry in dirty.map(\.day).sorted() {
+            let first = max(entry, days.last.map { $0 + 1 } ?? entry)
+            let last = min(entry + Self.lookback, today)
+            if first <= last { days += DayRange(first, last).days }
+        }
+        if days.last != today { days.append(today) }
+
+        let profile = try await database.setting(.profile)
+        let priority = try await database.setting(.sourcePriority)
+        let sources = Dictionary(uniqueKeysWithValues: try await database.sources().map { ($0.id, $0) })
+        var history: [LocalDay: DailySummary] = [:]
+        var loadedThrough: LocalDay?
+
+        for (index, day) in days.enumerated() {
+            try Task.checkCancellation()
+            let window = DayRange(day - Self.lookback, day - 1)
+            // Load only what the previous iteration did not already produce.
+            let missing = loadedThrough.map { DayRange($0 + 1, max($0 + 1, day - 1)) } ?? window
+            if loadedThrough.map({ $0 < day - 1 }) ?? true {
+                for summary in try await database.summaries(in: missing) { history[summary.day] = summary }
+            }
+            let inputs = try await assemble(day: day, today: today, moment: moment, timeline: timeline,
+                                            profile: profile, priority: priority, sources: sources)
+            let past = window.days.compactMap { history[$0] }
+            let summary = engine.summarize(inputs, history: past)
+            if try await !database.commit(summary: summary, generation: generations[day]) { needsAnotherPass = true }
+            history[day] = summary
+            history[day - Self.lookback] = nil
+            loadedThrough = day
+            progress?(Double(index + 1) / Double(days.count))
+        }
+    }
+
+    /// Gathers one day's measurements, resolving overlapping sources first.
+    func assemble(day: LocalDay, today: LocalDay, moment: Date, timeline: TimeZoneTimeline, profile: UserProfile,
+                  priority: SourcePriority, sources: [SourceID: DataSource]) async throws -> DayInputs {
+        let interval = timeline.interval(for: day)
+        let sessions = try await database.sleepSessions(endingIn: interval, priority: priority)
+        let main = sessions.filter { !$0.isNap }.max { ($0.asleepDuration ?? 0, $0.interval.duration) < ($1.asleepDuration ?? 0, $1.interval.duration) }
+
+        var inputs = DayInputs(day: day, interval: interval, asOf: day == today ? min(moment, interval.end) : interval.end,
+                               timeZone: timeline.timeZone(at: interval.start.addingTimeInterval(interval.duration / 2)), profile: profile)
+        inputs.heartRate = try await database.heartRateMinutes(in: interval, priority: priority)
+        inputs.sleepSessions = sessions
+        inputs.asleepIntervals = try await database.sleepIntervals(overlapping: interval)
+
+        func bestRRSource(_ span: DateInterval) async throws -> SourceID? {
+            let candidates = try await database.rrSources(in: span).compactMap { sources[$0] }
+            return priority.ranked(candidates, for: .hrvRMSSD).first?.id
+        }
+        if let main {
+            inputs.sleepHeartRate = try await database.heartRateMinutes(in: main.interval, priority: priority, singleSource: true)
+            if let source = try await bestRRSource(main.interval) {
+                inputs.sleepRR = try await database.rrRuns(in: main.interval, source: source)
+            }
+        }
+        if let source = try await bestRRSource(interval) {
+            let asleep = inputs.asleepIntervals
+            inputs.daytimeRR = try await database.rrRuns(in: interval, source: source).filter { run in
+                !asleep.contains { $0.start < run.end && $0.end > run.start }
+            }
+        }
+
+        inputs.workouts = try await database.workouts(in: interval)
+        for workout in inputs.workouts where workout.activity == .strength {
+            inputs.sets += try await database.sets(for: workout.id)
+        }
+
+        // Overnight vitals start before midnight but belong to the day of waking.
+        let night = main.map { DateInterval(start: $0.start.addingTimeInterval(-60), end: $0.end.addingTimeInterval(60)) }
+        for kind in QuantityKind.allCases where kind != .heartRate && kind != .height {
+            let isNightly = kind == .respiratoryRate || kind == .wristTemperature
+            let span = isNightly ? night ?? interval : interval
+            inputs.quantities[kind] = try await database.resolvedDaily(kind: kind, in: span, priority: priority)
+            if kind == .hrvRMSSD || kind == .hrvSDNN || kind == .restingHeartRate {
+                inputs.quantitiesBySource[kind] = try await database.resolvedDailyBySource(kind: kind, in: span)
+                    .filter { !priority.disabled.contains($0.key) }
+            }
+        }
+        inputs.morningHRV = try await database.resolvedDaily(kind: .hrvRMSSD, in: interval, priority: priority, context: .morning)
+        // Hours with sustained walking or running. Ordinary pottering stays in.
+        inputs.activeIntervals = try await database.quantities(kind: .steps, in: interval)
+            .filter { $0.value / max($0.end.timeIntervalSince($0.start) / 3600, 0.05) >= 2_500 }
+            .map { DateInterval(start: $0.start, end: $0.end) }
+        return inputs
+    }
+}

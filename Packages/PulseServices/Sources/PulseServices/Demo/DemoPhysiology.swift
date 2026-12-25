@@ -132,13 +132,13 @@ struct DemoPhysiology: Sendable {
             let hrvDrift = -0.085 * Double(yesterday.drinks) - 0.16 * fatigue - (plan.ill ? 0.30 : 0)
                 - 0.0011 * debt + 0.10 * fitness + (yesterday.meditated ? 0.035 : 0)
             let rmssd = 52 * exp(hrvDrift + random.normal(0, 0.075))
-            let resting = 54 + 1.5 * Double(yesterday.drinks) + 2.1 * fatigue + (plan.ill ? 7 : 0)
+            let resting = 50.5 + 1.5 * Double(yesterday.drinks) + 2.1 * fatigue + (plan.ill ? 7 : 0)
                 - 1.6 * fitness + 0.012 * debt + random.normal(0, 0.8)
 
             // Last night.
             let lateCaffeine = yesterday.lastCoffee >= 15 * 60
             let isWeekendMorning = day.isoWeekday >= 6
-            var bedtime = 23.0 * 60 + (isWeekendMorning ? 38 : 0) + Double(yesterday.drinks) * 14 + random.normal(0, 19)
+            var bedtime = 23.0 * 60 + (isWeekendMorning ? 30 : 0) + Double(yesterday.drinks) * 11 + random.normal(0, 17)
             var asleep = 446 - (lateCaffeine ? 31 : 0) - Double(yesterday.drinks) * 9 + (isWeekendMorning ? 32 : 0)
                 + (plan.ill ? 45 : 0) + min(debt, 150) * 0.08 + random.normal(0, 22)
             var interruptions = 3 + (yesterday.drinks > 1 ? 3 : 0) + (yesterday.lateMeal ? 1 : 0)
@@ -435,7 +435,7 @@ struct DemoPhysiology: Sendable {
     struct Lift { let exercise: String; let start: Double; let weekly: Double; let reps: Int; let step: Double }
 
     static let lifts: [String: [Lift]] = [
-        "push": [.init(exercise: "barbell-bench-press", start: 70, weekly: 0.9, reps: 6, step: 2.5),
+        "push": [.init(exercise: "bench-press", start: 70, weekly: 0.9, reps: 6, step: 2.5),
                  .init(exercise: "overhead-press", start: 42.5, weekly: 0.5, reps: 6, step: 2.5),
                  .init(exercise: "incline-dumbbell-press", start: 24, weekly: 0.35, reps: 9, step: 2),
                  .init(exercise: "triceps-pushdown", start: 25, weekly: 0.4, reps: 12, step: 2.5)],
@@ -492,7 +492,7 @@ struct DemoPhysiology: Sendable {
         guard ago > 0, !random.chance(0.14) else { return }
         answer("alcohol", .yesNo(plan.drinks > 0), hour: 22.2)
         answer("caffeine", .number(plan.coffees), hour: 22.2)
-        answer("last-caffeine", .time(minutes: plan.lastCoffee), hour: 22.2)
+        answer("late-caffeine", .time(minutes: plan.lastCoffee), hour: 22.2)
         answer("late-meal", .yesNo(plan.lateMeal), hour: 22.2)
         answer("meditation", .yesNo(plan.meditated), hour: 22.2)
         answer("stress", .rating(min(5, max(1, Int(random.normal(2.7, 0.9).rounded())))), hour: 22.2)
