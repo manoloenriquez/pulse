@@ -80,6 +80,10 @@ extension MetricID {
         case .bodyMass:
             .init(title: "Weight", symbol: "scalemass", color: Palette.textSecondary, higherIsBetter: nil,
                   summary: "Your body weight.", method: "Imported from Apple Health or entered by you.")
+        case .sleepDuration:
+            .init(title: "Time asleep", symbol: "moon", color: Palette.sleep, higherIsBetter: true,
+                  summary: "How long you slept in your main sleep.",
+                  method: "As reported by your device, or the span you entered minus time awake. Time in bed alone does not count as sleep.")
         case .sleepDebt:
             .init(title: "Sleep debt", symbol: "moon.zzz", color: Palette.sleep, higherIsBetter: false,
                   summary: "Sleep you have missed recently, with older nights counting less.",
@@ -131,7 +135,7 @@ struct MetricFormatter {
         case .activeEnergy: .init(value: number(value), unit: "kcal")
         case .vo2Max: .init(value: number(value, 1), unit: "mL/kg/min")
         case .bodyMass: mass(value, digits: 1)
-        case .sleepDebt: .init(value: Self.duration(minutes: value), unit: "")
+        case .sleepDebt, .sleepDuration: .init(value: Self.duration(minutes: value), unit: "")
         case .sleepEfficiency: .init(value: number(value * 100), unit: "%")
         case .sleepConsistency: .init(value: number(value), unit: "%")
         case .trainingLoad: .init(value: number(value), unit: "load")

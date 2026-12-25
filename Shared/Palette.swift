@@ -15,6 +15,8 @@ enum Palette {
     static let recovery = dynamic(light: 0x0B7A53, dark: 0x56D9A4)
     static let strain = dynamic(light: 0x1764C0, dark: 0x60ACFF)
     static let sleep = dynamic(light: 0x6650CC, dark: 0xA99BFF)
+    /// Darkest in both appearances, matching how deep sleep is usually read.
+    static let sleepDeep = dynamic(light: 0x3B2A8F, dark: 0x6F5BE0)
     static let heart = dynamic(light: 0xC2323E, dark: 0xFF7B81)
     static let energy = dynamic(light: 0x8A5C08, dark: 0xF1BD68)
     static let caution = dynamic(light: 0x9A4B0B, dark: 0xFFA466)

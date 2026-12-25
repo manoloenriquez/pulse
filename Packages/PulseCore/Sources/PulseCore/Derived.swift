@@ -96,6 +96,8 @@ public enum MetricID: String, Sendable, Codable, CaseIterable, Hashable, Identif
     case hrvMorning
     case respiratoryRate, oxygenSaturation, wristTemperature
     case steps, activeEnergy, vo2Max, bodyMass
+    /// Main sleep in minutes.
+    case sleepDuration
     case sleepDebt, sleepEfficiency, sleepConsistency, napMinutes, trainingLoad, strengthVolume, workoutMinutes
 
     public var id: String { rawValue }
