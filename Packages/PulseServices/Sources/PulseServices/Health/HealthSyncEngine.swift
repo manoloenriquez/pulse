@@ -11,7 +11,7 @@ public actor HealthSyncEngine {
     private var running: Task<SyncReport, Never>?
     private(set) var pendingRequests = 0
     private var deadline: ContinuousClock.Instant?
-    private var exporting: Set<UUID> = []
+    private var exports: [UUID: Task<Void, any Error>] = [:]
 
     public init(database: PulseDatabase, source: any HealthDataSource, now: @escaping @Sendable () -> Date = { .now }) {
         self.database = database
@@ -45,9 +45,12 @@ public actor HealthSyncEngine {
         return await task.value
     }
 
+    /// Returns once nothing is read, exported or stored any more.
     public func stop() async {
         running?.cancel()
+        for export in exports.values { export.cancel() }
         _ = await running?.value
+        while let export = exports.values.first { _ = await export.result }
     }
 
     private func checkBudget() throws {
@@ -207,17 +210,27 @@ public actor HealthSyncEngine {
 
     public func export(_ workout: Workout, enabled: Bool, isDemo: Bool) async throws {
         guard enabled, !isDemo, workout.origin != .imported, workout.exportedHealthKitID == nil,
-              exporting.insert(workout.id).inserted else { return }
-        defer { exporting.remove(workout.id) }
-        guard let saved = try await database.workout(id: workout.id), saved.origin != .imported,
+              exports[workout.id] == nil else { return }
+        let id = workout.id
+        let task = Task {
+            defer { exports[id] = nil }
+            try await export(id)
+        }
+        exports[id] = task
+        try await task.value
+    }
+
+    private func export(_ id: UUID) async throws {
+        guard let saved = try await database.workout(id: id), saved.origin != .imported,
               saved.exportedHealthKitID == nil, saved.end > saved.start else { return }
         // Workouts recorded or entered in Pulse carry no device source. Only a simulated one must never leave.
         let kind = try await database.sources().first { $0.id == saved.sourceID }?.kind
         guard kind != .simulated, await source.canShareWorkouts() else { return }
-        let route = try await database.route(for: saved.id)
-        let id = try await source.save(saved, route: route)
-        guard var current = try await database.workout(id: saved.id) else { return }
-        current.exportedHealthKitID = id.uuidString
-        try await database.save(workout: current)
+        // Never a position from outside the workout, whatever is stored.
+        let route = try await database.route(for: id).filter { (saved.start...saved.end).contains($0.timestamp) }
+        try Task.checkCancellation()
+        let exported = try await source.save(saved, route: route)
+        // It is in Apple Health now and must not be written twice, so a cancellation cannot stop this.
+        try await Task { [database] in try await database.markExported(id, as: exported.uuidString) }.value
     }
 }

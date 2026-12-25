@@ -147,7 +147,8 @@ public struct ConnectionMachine: Hashable, Sendable {
         public var setupTimeout: TimeInterval = 10
         /// Sensors notify about once a second; fifteen missing in a row is not radio noise.
         public var silenceTimeout: TimeInterval = 15
-        /// After this much silence, subscribe again, once per silence.
+        /// After this much silence, subscribe again. If that does not help within another `silenceTimeout`,
+        /// connect again. Each happens once per silence: a sensor that nobody wears is silent for hours.
         public var resubscribeAfter: TimeInterval = 45
         public var scanDuration: TimeInterval = 120
 
@@ -172,6 +173,9 @@ public struct ConnectionMachine: Hashable, Sendable {
     private var receivingSince: Date?
     private var lastMeasurement: Date?
     private var detailsRequested = false
+    private var hasResubscribed = false
+    /// Survives the new link, unlike everything else about a link. Cleared by a reading or by the user.
+    private var hasRelinked = false
     private var restoredLink: UUID?
     private var strayPeripherals: Set<UUID> = []
 
@@ -187,6 +191,7 @@ public struct ConnectionMachine: Hashable, Sendable {
         jitter = SeededGenerator(seed: jitterSeed)
     }
 
+    private var isSilent: Bool { if case .connectedWithoutMeasurements = state { true } else { false } }
     private var isReady: Bool { authorization == .allowed && power == .on }
 
     public mutating func handle(_ event: ConnectionEvent, at now: Date) -> [ConnectionCommand] {
@@ -270,7 +275,7 @@ public struct ConnectionMachine: Hashable, Sendable {
             }
             if state.isLinked, state != .discoveringServices { requestDetails(id, &commands) }
         case .subscriptionFailed(let id):
-            guard id == target, state == .subscribing else { break }
+            guard id == target, state == .subscribing || isSilent else { break }
             abandonLink(id, at: now, &commands)
 
         case .measurementReceived(let id):
@@ -290,13 +295,16 @@ public struct ConnectionMachine: Hashable, Sendable {
     private mutating func aim(at id: UUID) {
         target = id
         attempt = 0
+        hasRelinked = false
         restingState = .idle
     }
 
     private mutating func requestConnection(_ id: UUID, at now: Date, _ commands: inout [ConnectionCommand]) {
-        if id == target, state.isLinked || state == .connecting { return }
+        // Asking again while the sensor is silent means: start over.
+        let wasSilent = isSilent
+        if id == target, state.isLinked && !wasSilent || state == .connecting { return }
         stopScan(&commands)
-        if let target, target != id, isReady { commands.append(.cancelConnection(target)) }
+        if let target, target != id || wasSilent, isReady { commands.append(.cancelConnection(target)) }
         resetLink()
         aim(at: id)
         if isReady { connect(id, at: now, &commands) } else { settle(at: now, &commands) }
@@ -402,6 +410,7 @@ public struct ConnectionMachine: Hashable, Sendable {
         receivingSince = nil
         lastMeasurement = nil
         detailsRequested = false
+        hasResubscribed = false
         linkDeadline = nil
     }
 
@@ -480,6 +489,8 @@ public struct ConnectionMachine: Hashable, Sendable {
             return
         }
         lastMeasurement = now
+        hasResubscribed = false
+        hasRelinked = false
         linkDeadline = now.addingTimeInterval(configuration.silenceTimeout)
     }
 
@@ -508,7 +519,14 @@ public struct ConnectionMachine: Hashable, Sendable {
             receivingSince = nil
             linkDeadline = since.addingTimeInterval(configuration.resubscribeAfter)
         case .connectedWithoutMeasurements:
-            commands.append(.resubscribe(target))
+            if !hasResubscribed {
+                hasResubscribed = true
+                commands.append(.resubscribe(target))
+                if !hasRelinked { linkDeadline = now.addingTimeInterval(configuration.silenceTimeout) }
+            } else {
+                hasRelinked = true
+                abandonLink(target, at: now, &commands)
+            }
         default:
             break
         }

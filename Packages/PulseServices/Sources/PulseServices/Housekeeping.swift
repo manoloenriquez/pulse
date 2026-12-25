@@ -23,6 +23,7 @@ public extension PulseDatabase {
         guard let first = try await firstRecordedDay(), first <= last else { return }
         var kept: [QuantitySample] = []
         for summary in try await summaries(in: DayRange(first, last)) {
+            try Task.checkCancellation()
             let interval = timeline.interval(for: summary.day)
             let moment = summary.sleep.value?.wakeTime ?? interval.start.addingTimeInterval(interval.duration / 4)
             let nightSpan = DateInterval(start: interval.start.addingTimeInterval(-12 * 3600), end: interval.end)
@@ -34,6 +35,7 @@ public extension PulseDatabase {
                 }
             }
         }
+        try Task.checkCancellation()
         if !kept.isEmpty { try await upsert(quantities: kept) }
         try await applyRetention(rawHeartRateDays: days, rawRRDays: days, now: now)
     }

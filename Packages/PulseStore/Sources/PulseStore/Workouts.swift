@@ -37,17 +37,33 @@ extension PulseDatabase {
     public func save(sets: [ExerciseSet], for id: UUID) async throws {
         try await write([.workouts]) { tx in
             try tx.markWorkout(id)
-            try tx.db.execute(sql: "DELETE FROM exercise_set WHERE workout=?", arguments: [id.uuidString])
-            for item in sets {
-                guard item.workoutID == id else { throw StoreError.invalidData }
-                try tx.db.execute(
-                    sql: "INSERT INTO exercise_set VALUES(?,?,?,?,?,?,?)",
-                    arguments: [
-                        item.id.uuidString, id.uuidString, item.exerciseID, item.exerciseOrder, item.setOrder,
-                        item.completedAt.map(ms), try json(item),
-                    ])
-                if let date = item.completedAt { try tx.mark(date) }
+            try tx.replace(sets: sets, for: id)
+        }
+    }
+
+    /// Stores a workout with everything that belongs to it, or nothing at all.
+    /// - Parameters:
+    ///   - route: The complete route. Nil leaves the stored one alone.
+    ///   - endsActiveSession: Also removes the running session this workout came from.
+    public func save(workout: Workout, sets: [ExerciseSet], route: [RoutePoint]?, endsActiveSession: Bool = false) async throws {
+        try await write([.workouts]) { tx in
+            try tx.save(workout)
+            try tx.replace(sets: sets, for: workout.id)
+            if let route {
+                try tx.db.execute(sql: "DELETE FROM route_point WHERE workout=?", arguments: [workout.id.uuidString])
+                try tx.append(route, to: workout.id)
             }
+            if endsActiveSession { try tx.db.execute(sql: "DELETE FROM active_session") }
+        }
+    }
+
+    /// Notes which Apple Health record holds a workout. Changes nothing else, and does nothing if the workout is gone.
+    public func markExported(_ id: UUID, as healthKitID: String) async throws {
+        try await write([.workouts]) { tx in
+            let found: [Workout] = try tx.db.records("SELECT payload FROM workout WHERE id=?", [id.uuidString])
+            guard var workout = found.first else { return }
+            workout.exportedHealthKitID = healthKitID
+            try tx.save(workout)
         }
     }
 
@@ -74,12 +90,7 @@ extension PulseDatabase {
     public func append(route: [RoutePoint], to id: UUID) async throws {
         try await write([.workouts]) { tx in
             try tx.markWorkout(id)
-            for point in route {
-                try tx.mark(point.timestamp)
-                try tx.db.execute(
-                    sql: "INSERT OR REPLACE INTO route_point VALUES(?,?,?)",
-                    arguments: [id.uuidString, ms(point.timestamp), try json(point)])
-            }
+            try tx.append(route, to: id)
         }
     }
 
@@ -128,6 +139,29 @@ extension PulseDatabase {
 extension Transaction {
     func markWorkout(_ id: UUID) throws {
         try markRows("SELECT start,end FROM workout WHERE id=?", [id.uuidString])
+    }
+
+    func replace(sets: [ExerciseSet], for id: UUID) throws {
+        try db.execute(sql: "DELETE FROM exercise_set WHERE workout=?", arguments: [id.uuidString])
+        for item in sets {
+            guard item.workoutID == id else { throw StoreError.invalidData }
+            try db.execute(
+                sql: "INSERT INTO exercise_set VALUES(?,?,?,?,?,?,?)",
+                arguments: [
+                    item.id.uuidString, id.uuidString, item.exerciseID, item.exerciseOrder, item.setOrder,
+                    item.completedAt.map(ms), try json(item),
+                ])
+            if let date = item.completedAt { try mark(date) }
+        }
+    }
+
+    func append(_ route: [RoutePoint], to id: UUID) throws {
+        for point in route {
+            try mark(point.timestamp)
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO route_point VALUES(?,?,?)",
+                arguments: [id.uuidString, ms(point.timestamp), try json(point)])
+        }
     }
 
     /// Another app's workout read again. What the user changed here stays; times and measurements follow the source.

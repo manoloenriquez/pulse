@@ -16,7 +16,8 @@ import Testing
         await provider.connect(to: provider.deviceID)
         await provider.advance(by: 3_600)
         await service.flush()
-        try await eventually { try await database.heartRateMinutes(in: DateInterval(start: start, duration: 3_600)).count >= 58 }
+        // Flushing returns only when everything is stored.
+        #expect(try await database.heartRateMinutes(in: DateInterval(start: start, duration: 3_600)).count >= 58)
 
         let span = DateInterval(start: start, duration: 3_700)
         let minutes = try await database.heartRateMinutes(in: span)
@@ -49,6 +50,48 @@ import Testing
         var seen: [Bool] = []
         for await change in changes { seen.append(change) }
         #expect(seen == [false, true])
+    }
+
+    @Test func `stopping stores the readings on their way, and flushing afterwards returns`() async throws {
+        let database = try PulseDatabase.inMemory()
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let provider = SimulatedWearableProvider(scenario: .steady, seed: 4, startDate: start, pace: .manual)
+        let service = RecordingService(database: database, provider: provider)
+        await service.flush()
+        await service.start()
+        let updates = provider.updates()
+        await provider.connect(to: provider.deviceID)
+        await provider.advance(by: 600)
+        await service.stop()
+        await provider.flush()
+        var sent = 0
+        for await update in updates {
+            if case .heartRate = update { sent += 1 }
+            if case .flushed = update { break }
+        }
+        let span = DateInterval(start: start, duration: 700)
+        let count = try await database.heartRateMinutes(in: span).reduce(0) { $0 + $1.count }
+        let raw = try await database.writer.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM heart_rate") ?? 0 }
+        #expect(raw == sent && count > 500, "stored \(raw), sent \(sent), counted \(count)")
+        #expect(try await database.rrRuns(in: span).reduce(0) { $0 + $1.milliseconds.count } > 500)
+        await provider.advance(by: 60)
+        await service.flush()
+        #expect(try await database.heartRateMinutes(in: span).reduce(0) { $0 + $1.count } == count)
+    }
+
+    @Test func `a forgotten sensor leaves nothing behind`() async throws {
+        let database = try PulseDatabase.inMemory()
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let provider = SimulatedWearableProvider(scenario: .steady, seed: 4, startDate: start, pace: .manual)
+        let service = RecordingService(database: database, provider: provider)
+        await service.start()
+        await provider.connect(to: provider.deviceID)
+        await provider.advance(by: 300)
+        try await service.forget(provider.deviceID, deletingData: true)
+        await service.flush()
+        #expect(try await database.devices().isEmpty)
+        #expect(try await database.heartRateMinutes(in: DateInterval(start: start, duration: 400)).isEmpty)
+        #expect(try await database.rrRuns(in: DateInterval(start: start, duration: 400)).isEmpty)
     }
 
     @Test func `streaming refreshes are rate limited and edits are not`() async throws {

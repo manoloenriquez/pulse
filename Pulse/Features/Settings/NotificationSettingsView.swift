@@ -43,7 +43,10 @@ struct NotificationSettingsView: View {
         .task(id: scenePhase) {
             isDenied = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
         }
-        .onChange(of: preferences.notifications) { Task { await model.notifications.reschedule(history: history) } }
+        .onChange(of: preferences.notifications) {
+            model.services?.workouts.updateRestAlert()
+            Task { await model.notifications.reschedule(history: history) }
+        }
     }
 
     /// Turning something on is the moment to ask for permission.
@@ -54,6 +57,7 @@ struct NotificationSettingsView: View {
             Task {
                 let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
                 isDenied = !allowed
+                model.services?.workouts.updateRestAlert()
                 if allowed { await model.notifications.reschedule(history: history) }
             }
         }

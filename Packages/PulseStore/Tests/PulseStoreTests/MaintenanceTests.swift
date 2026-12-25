@@ -68,6 +68,26 @@ private struct Fixture {
     #expect(try await db.storageUsage() > 0)
 }
 
+@Test func demoBackupsAreRefusedAndStagedCopiesRemoved() async throws {
+    let fixture = Fixture()
+    defer { fixture.clean() }
+    let leftover = fixture.root.appendingPathComponent("old.staging")
+    try FileManager.default.createDirectory(at: fixture.root, withIntermediateDirectories: true)
+    try Data([1]).write(to: leftover)
+    let db = try PulseDatabase(url: fixture.file)
+    #expect(!FileManager.default.fileExists(atPath: leftover.path))
+    try await db.insert(heartRate: [sample()])
+
+    let demo = try PulseDatabase.inMemory()
+    try await demo.setSetting(SettingKey(PulseDatabase.demoMarker, defaultValue: 0), 1)
+    try await demo.backup(to: fixture.backup)
+    await #expect(throws: StoreError.demoBackup) { try await db.checkBackup(fixture.backup) }
+    await #expect(throws: StoreError.demoBackup) { try await db.restore(from: fixture.backup) }
+    #expect(try await db.latestHeartRate() == sample())
+    let files = try FileManager.default.contentsOfDirectory(atPath: fixture.root.path)
+    #expect(!files.contains { $0.contains(".staging") })
+}
+
 @Test func corruptAndFutureRestore() async throws {
     let fixture = Fixture()
     defer { fixture.clean() }

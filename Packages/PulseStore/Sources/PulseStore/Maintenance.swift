@@ -47,8 +47,9 @@ extension PulseDatabase {
                 try seed(db)
                 return .commit
             }
-            try db.execute(sql: "VACUUM")
-            if try Int.fetchOne(db, sql: "PRAGMA wal_checkpoint(TRUNCATE)") != 0 { throw StoreError.invalidData }
+            // The rows are gone from here on. Compacting is tidying up: failing at it is not a failed deletion.
+            try? db.execute(sql: "VACUUM")
+            _ = try? Int.fetchOne(db, sql: "PRAGMA wal_checkpoint(TRUNCATE)")
         }
         publish(Set(StoreDomain.allCases))
     }
@@ -83,7 +84,6 @@ extension PulseDatabase {
         }
     }
 
-    /// Validate and copy from the same pinned read snapshot. SQLite rolls back a failed backup.
     /// Throws unless `restore(from:)` would accept the file. Changes nothing.
     public func checkBackup(_ file: URL) async throws {
         try checkDestination(file)
@@ -92,13 +92,38 @@ extension PulseDatabase {
 
     /// Replaces everything with the backup. Apple Health positions belong to the iPhone that made the backup,
     /// so the next sync reads the whole window again; records that are already here are recognised.
+    ///
+    /// The backup is copied and prepared first. Replacing the data is then the one last step, and SQLite undoes
+    /// that step if it fails.
     public func restore(from file: URL) async throws {
         try checkDestination(file)
+        let staging = (url?.deletingLastPathComponent() ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent(UUID().uuidString + Self.stagingSuffix)
+        defer { try? FileManager.default.removeItem(at: staging) }
         try await writer.barrierWriteWithoutTransaction { destination in
-            try Self.withValidBackup(file, matching: destination) { try $0.backup(to: destination) }
-            try destination.execute(sql: "DELETE FROM sync_checkpoint")
+            let staged = try DatabaseQueue(path: staging.path)
+            try Self.withValidBackup(file, matching: destination) { source in
+                try staged.writeWithoutTransaction { try source.backup(to: $0) }
+            }
+            try staged.writeWithoutTransaction { copy in
+                try copy.execute(sql: "PRAGMA journal_mode=DELETE")
+                try copy.execute(sql: "DELETE FROM sync_checkpoint")
+                try copy.backup(to: destination)
+            }
+            try staged.close()
         }
         publish(Set(StoreDomain.allCases))
+    }
+
+    /// Setting that only a demo store has.
+    public static let demoMarker = "demo.seededDay"
+
+    static let stagingSuffix = ".staging"
+
+    /// Copies left behind when the app was closed in the middle of a restore.
+    static func removeStagedCopies(in directory: URL) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.contains(stagingSuffix) { try? FileManager.default.removeItem(at: file) }
     }
 
     private static func withValidBackup(_ file: URL, matching current: Database, _ body: (Database) throws -> Void) throws {
@@ -118,6 +143,9 @@ extension PulseDatabase {
                 try definitions(db) == definitions(current),
                 try Int.fetchOne(db, sql: "SELECT count(*) FROM revision") == 1
             else { throw StoreError.invalidBackup }
+            guard try Row.fetchOne(db, sql: "SELECT 1 FROM settings WHERE key=?", arguments: [Self.demoMarker]) == nil else {
+                throw StoreError.demoBackup
+            }
             try body(db)
         }
     }

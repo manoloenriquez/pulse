@@ -1,6 +1,7 @@
 import Foundation
 import PulseCore
 import PulseStore
+import Synchronization
 import Testing
 @testable import PulseServices
 
@@ -107,5 +108,40 @@ struct HealthWorkoutTests {
         _ = await engine.sync()
         #expect(try await db.workout(id: workout.id)?.origin == .tracked)
         #expect(await source.routes.isEmpty)
+    }
+
+    @Test func onlyPositionsInsideTheWorkoutAreExported() async throws {
+        let db = try PulseDatabase.inMemory()
+        let source = HealthFixture([.workout])
+        await source.allowSharing()
+        let workout = Workout(activity: .walk, start: healthDate, end: healthDate.addingTimeInterval(60),
+                              timeZoneIdentifier: "GMT", origin: .tracked, sourceID: .derived)
+        let route = [-10.0, 0, 30, 60, 90].map { RoutePoint(timestamp: healthDate.addingTimeInterval($0), latitude: 1, longitude: 1, horizontalAccuracy: 5) }
+        try await db.save(workout: workout, sets: [], route: route)
+        try await HealthSyncEngine(database: db, source: source).export(workout, enabled: true, isDemo: false)
+        #expect(await source.exportedRoute == Array(route[1...3]))
+    }
+
+    /// Everything that writes must have ended before data is deleted or replaced.
+    @Test func stoppingWaitsForAnExport() async throws {
+        let db = try PulseDatabase.inMemory()
+        let source = HealthFixture([.workout])
+        await source.allowSharing()
+        await source.holdSave()
+        let engine = HealthSyncEngine(database: db, source: source)
+        let workout = Workout(activity: .walk, start: healthDate, end: healthDate.addingTimeInterval(60),
+                              timeZoneIdentifier: "GMT", origin: .tracked, sourceID: .derived)
+        try await db.save(workout: workout)
+        let export = Task { try await engine.export(workout, enabled: true, isDemo: false) }
+        while await source.exports.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        let isStopped = Mutex(false)
+        let stop = Task { await engine.stop(); isStopped.withLock { $0 = true } }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!isStopped.withLock { $0 })
+        await source.release()
+        await stop.value
+        // It is in Apple Health, so that is remembered even though the export was cancelled.
+        #expect(try await db.workout(id: workout.id)?.exportedHealthKitID == workout.id.uuidString)
+        try await export.value
     }
 }

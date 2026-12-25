@@ -5,6 +5,8 @@ import PulseCore
 public struct DirtyDay: Sendable, Hashable {
     public let day: LocalDay
     public let generation: Int64
+    /// The day's own measurements are unchanged. It only has to follow an earlier day.
+    public var isDependent: Bool { generation == 0 }
 }
 
 extension PulseDatabase {
@@ -13,6 +15,15 @@ extension PulseDatabase {
             try Row.fetchAll(db, sql: "SELECT * FROM dirty_day ORDER BY day").map {
                 DirtyDay(day: LocalDay(ordinal: $0[0]), generation: $0[1])
             }
+        }
+    }
+
+    /// Remembers days that have to follow a change on an earlier day, so that an interrupted recalculation is
+    /// completed later. Days with changes of their own keep their generation.
+    public func markDependent(_ days: [LocalDay]) async throws {
+        try await write([]) { tx in
+            let statement = try tx.db.cachedStatement(sql: "INSERT OR IGNORE INTO dirty_day VALUES(?,0)")
+            for day in days { try statement.execute(arguments: [day.ordinal]) }
         }
     }
 

@@ -213,17 +213,15 @@ struct DataSettingsView: View {
                 row("Export as JSON", .json) { try await export(.json) }
                 row("Export as CSV", .csv) { try await export(.csv) }
             } header: { Text("Export") } footer: { Text("Everything Pulse has stored, in open formats. The files are not encrypted, so share them with care.") }
-            Section {
-                row("Create a backup", .backup) { try await export(.backup) }
-                if services?.isDemo != true {
-                    Button { picksBackup = true } label: { label("Restore a backup", .restore) }.disabled(job != nil)
-                }
-            } header: { Text("Backup") } footer: { Text("A backup restores Pulse exactly, for example on a new iPhone. Restoring replaces everything that is here now.") }
             if services?.isDemo != true {
+                Section {
+                    row("Create a backup", .backup) { try await export(.backup) }
+                    Button { picksBackup = true } label: { label("Restore a backup", .restore) }.disabled(job != nil)
+                } header: { Text("Backup") } footer: { Text("A backup restores Pulse exactly, for example on a new iPhone. Restoring replaces everything that is here now.") }
                 Section {
                     Picker("Keep detailed readings", selection: Binding { preferences.rawRetentionDays ?? 0 } set: { days in
                         preferences.rawRetentionDays = days == 0 ? nil : days
-                        if days > 0 { run(.trim) { try await services?.database.trimRawData(olderThan: days, now: Date()) } }
+                        run(.trim) { try await services?.trim(olderThan: preferences.rawRetentionDays) }
                     }) {
                         Text("Forever").tag(0)
                         Text("2 years").tag(730)
@@ -265,10 +263,14 @@ struct DataSettingsView: View {
         job = kind
         Task {
             defer { job = nil }
-            do { try await action() } catch StoreError.newerSchema {
+            do { try await action() } catch is CancellationError {
+                // A newer choice, or the app replaced this data.
+            } catch StoreError.newerSchema {
                 message = ("Backup is newer", "It was made with a newer version of Pulse. Update Pulse, then try again.")
             } catch StoreError.invalidBackup {
                 message = ("Not a Pulse backup", "This file is not a complete Pulse backup. Nothing was changed.")
+            } catch StoreError.demoBackup {
+                message = ("This is demo data", "The backup was made in the demo, so it cannot replace your own data. Nothing was changed.")
             } catch {
                 message = ("That did not work", "Nothing was changed. Check that there is enough free storage and try again.")
             }

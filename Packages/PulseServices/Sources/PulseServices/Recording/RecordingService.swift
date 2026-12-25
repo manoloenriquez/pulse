@@ -20,8 +20,10 @@ public actor RecordingService {
     private var pendingHeartRate: [HeartRateSample] = []
     private var pendingRuns: [RRRun] = []
     private var lastWrite = Date.distantPast
-    private var knownDevices: [UUID: WearableDevice] = [:]
     private var consumer: Task<Void, Never>?
+    private var isConsuming = false
+    /// Callers waiting until everything sent before their marker is stored.
+    private var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
     private let savingChanged: @Sendable (Bool) -> Void
     /// False after a failed write, for example when the iPhone is full, until the readings held back are stored.
     public private(set) var isSaving = true {
@@ -43,16 +45,16 @@ public actor RecordingService {
     public func start() async {
         guard consumer == nil else { return }
         let updates = provider.updates()
+        isConsuming = true
         consumer = Task { [weak self] in
             for await update in updates {
                 guard let self else { return }
                 await self.handle(update)
             }
-            await self?.write()
+            await self?.consumerEnded()
         }
         do {
             let devices = try await database.devices()
-            knownDevices = Dictionary(devices.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             await provider.start(remembering: devices)
         } catch {
             Self.log.error("Could not load remembered devices: \(error.localizedDescription, privacy: .public)")
@@ -60,7 +62,9 @@ public actor RecordingService {
         }
     }
 
+    /// Stores what the sensor has delivered so far, then stops listening.
     public func stop() async {
+        await flush()
         let last = consumer
         consumer = nil
         last?.cancel()
@@ -70,11 +74,35 @@ public actor RecordingService {
     }
 
     /// Stores everything collected so far, including intervals the sensor session is still assembling.
+    /// Returns after the consumer has worked through every update that was sent before.
     public func flush() async {
-        await provider.flush()
-        // The flushed run arrives through the update stream; give the consumer a turn before writing.
-        await Task.yield()
-        await write()
+        guard isConsuming else { return await write() }
+        let marker = UUID()
+        await withCheckedContinuation { continuation in
+            waiting[marker] = continuation
+            Task { [provider] in await provider.flush(marker) }
+        }
+    }
+
+    /// Removes a sensor. Nothing it sent before can arrive in the store afterwards.
+    public func forget(_ id: UUID, deletingData: Bool) async throws {
+        await provider.forget(id)
+        await flush()
+        if deletingData {
+            // Still here only if they could not be stored.
+            let source = SourceID.bluetooth(id)
+            pendingHeartRate.removeAll { $0.sourceID == source }
+            pendingRuns.removeAll { $0.sourceID == source }
+        }
+        try await database.deleteDevice(id: id, deleteData: deletingData)
+    }
+
+    private func consumerEnded() async {
+        isConsuming = false
+        // The store refuses writes from a cancelled task. `stop()` writes what is left.
+        if !Task.isCancelled { await write() }
+        for continuation in waiting.values { continuation.resume() }
+        waiting = [:]
     }
 
     func handle(_ update: WearableUpdate) async {
@@ -92,13 +120,15 @@ public actor RecordingService {
             await remember(device)
         case .snapshot(let snapshot):
             if snapshot.freshness != .live { await write() }
+        case .flushed(let marker):
+            await write()
+            waiting.removeValue(forKey: marker)?.resume()
         case .discovered, .invalidMeasurement:
             break
         }
     }
 
     private func remember(_ device: WearableDevice) async {
-        knownDevices[device.id] = device
         await attempt("device") {
             try await self.database.upsert(source: device.source)
             try await self.database.upsert(device: device)

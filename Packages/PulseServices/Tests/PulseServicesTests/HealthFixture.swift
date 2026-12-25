@@ -17,6 +17,8 @@ actor HealthFixture: HealthDataSource {
     private(set) var windows: [DateInterval] = []
     private(set) var exports: [UUID] = []
     private(set) var routes: [UUID] = []
+    private(set) var exportedRoute: [RoutePoint] = []
+    private var holdsSave = false
 
     init(_ types: [HealthRecordType]) { self.types = types }
 
@@ -27,6 +29,7 @@ actor HealthFixture: HealthDataSource {
     }
 
     func failOnce(_ type: HealthRecordType, at index: Int) { failure = (type, index) }
+    func holdSave() { holdsSave = true }
     func hold() { shouldBlock = true }
     func release() { blocked?.resume(); blocked = nil }
     func requestAuthorization() async throws {}
@@ -74,6 +77,8 @@ actor HealthFixture: HealthDataSource {
 
     func save(_ workout: Workout, route: [RoutePoint]) async throws -> UUID {
         exports.append(workout.id)
+        exportedRoute = route
+        if holdsSave { await withCheckedContinuation { blocked = $0 } }
         return workout.id
     }
 }

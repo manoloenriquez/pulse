@@ -22,7 +22,7 @@ struct StartWorkoutView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if workouts.isActive || workouts.unfinished != nil { alreadyRunning } else { choices }
+                if workouts.isOccupied { alreadyRunning } else { choices }
             }
             .screenBackground()
             .navigationTitle("Start").navigationBarTitleDisplayMode(.inline)

@@ -335,16 +335,48 @@ struct ConnectionMachineTests {
         #expect(driver.state == .connectedWithoutMeasurements(since: last))
         #expect(driver.wait(29) == [])
         #expect(driver.wait(1) == [.resubscribe(driver.id)])
-        // Once per silence, then no timer at all.
-        #expect(driver.wake == nil)
-        #expect(driver.wait(3600).isEmpty)
         driver.send(.subscribed(driver.id))
         #expect(driver.state == .connectedWithoutMeasurements(since: last))
+        driver.wait(5)
         driver.send(.measurementReceived(driver.id))
         #expect(driver.state == .receiving)
         driver.wait(16)
         #expect(driver.state != .receiving)
         #expect(driver.wait(31) == [.resubscribe(driver.id)])
+    }
+
+    /// Subscribing again is not always enough. A new link is tried once, then the sensor is left in peace.
+    @Test mutating func aSilentSensorIsConnectedAgainOnce() {
+        driver.reach(.receiving)
+        #expect(driver.wait(45.1) == [.resubscribe(driver.id)])
+        #expect(driver.wait(15) == [.cancelConnection(driver.id)])
+        #expect(driver.wait(1) == [.connect(driver.id)])
+        driver.send(.disconnected(driver.id))
+        #expect(driver.send(.connected(driver.id)) == [.discoverServices(driver.id)])
+        #expect(driver.send(.servicesDiscovered(driver.id, hasHeartRate: true)) == [.subscribe(driver.id)])
+        driver.send(.subscribed(driver.id))
+        #expect(driver.wait(3600) == [.resubscribe(driver.id)])
+        #expect(driver.state.isLinked)
+        #expect(driver.wake == nil)
+
+        // A reading ends the silence, so the next one gets the full treatment again.
+        driver.send(.measurementReceived(driver.id))
+        #expect(driver.wait(62) == [.resubscribe(driver.id), .cancelConnection(driver.id), .connect(driver.id)])
+    }
+
+    @Test mutating func failingToSubscribeAgainStartsOver() {
+        driver.reach(.receiving)
+        #expect(driver.wait(45.1) == [.resubscribe(driver.id)])
+        #expect(driver.send(.subscriptionFailed(driver.id)) == [.cancelConnection(driver.id)])
+        #expect(driver.wait(1) == [.connect(driver.id)])
+    }
+
+    @Test mutating func theUserCanReconnectASilentSensor() {
+        driver.reach(.receiving)
+        #expect(driver.send(.connectRequested(driver.id)).isEmpty)
+        driver.wait(16)
+        #expect(driver.send(.connectRequested(driver.id)) == [.cancelConnection(driver.id), .connect(driver.id)])
+        #expect(driver.state == .connecting)
     }
 
     @Test mutating func subscribedButNeverAnyReading() {

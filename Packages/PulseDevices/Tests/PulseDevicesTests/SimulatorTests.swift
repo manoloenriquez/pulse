@@ -25,7 +25,11 @@ private func collect(_ provider: consuming SimulatedWearableProvider, _ body: (S
     // Releasing the provider finishes its streams.
     _ = consume provider
     var transcript = Transcript()
-    for await update in stream { transcript.updates.append(update) }
+    for await update in stream {
+        // Markers are random.
+        if case .flushed = update { continue }
+        transcript.updates.append(update)
+    }
     return transcript
 }
 

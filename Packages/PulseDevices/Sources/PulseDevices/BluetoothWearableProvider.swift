@@ -86,7 +86,7 @@ public actor BluetoothWearableProvider: WearableProvider {
 
     public func disconnect() { apply(session.disconnect(at: now())) }
     public func forget(_ id: UUID) { apply(session.forget(id, at: now())) }
-    public func flush() { broadcaster.send(session.flush()) }
+    public func flush(_ marker: UUID) { broadcaster.send(session.flush() + [.flushed(marker)]) }
     public func snapshot() -> WearableSnapshot { session.snapshot }
     public func diagnostics() -> DiagnosticsReport { session.report(at: now()) }
 

@@ -91,21 +91,30 @@ final class AppModel {
 
     func deleteEverything() async throws {
         publisher?.cancel()
+        preferences.isErasing = true
         do {
             try await services?.deleteEverything()
         } catch {
-            // Nothing is running any more, so start again with whatever is still there.
+            // Nothing is running any more, so start again with whatever is still there. The user is told and decides.
+            preferences.isErasing = false
             services = nil
             await open(isDemo: preferences.isDemo)
             throw error
         }
         services = nil
-        DataSettingsView.clearTemporaryFiles()
-        notifications.cancelAll()
-        preferences.reset()
-        router.reset()
-        WidgetCenter.shared.reloadAllTimelines()
+        finishErasing()
         await open(isDemo: false)
+    }
+
+    /// Everything outside the database. Clears the mark that a deletion is under way.
+    private func finishErasing() {
+        AppServices.deleteDemo(in: directory)
+        DataSettingsView.clearTemporaryFiles()
+        WidgetSnapshotStore.delete()
+        notifications.cancelAll()
+        router.reset()
+        preferences.reset()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Throws while nothing has changed yet if the file is no usable backup. After that the result arrives as a notice,
@@ -154,12 +163,19 @@ final class AppModel {
         }
     }
 
-    private func open(isDemo: Bool) async {
+    private func open(isDemo wantsDemo: Bool) async {
+        // Set when the app was closed while everything was being deleted. That is completed first.
+        let isErasing = preferences.isErasing
+        let isDemo = wantsDemo && !isErasing
         phase = isDemo ? .preparingDemo(0) : .launching
         publisher?.cancel()
         if let services { await services.stop() }
         services = nil
         do {
+            if isErasing {
+                try await PulseDatabase(url: directory.appending(path: AppServices.fileName(isDemo: false))).deleteEverything()
+                finishErasing()
+            }
             let services = try AppServices(isDemo: isDemo, directory: directory, preferences: preferences)
             try await services.start { [weak self] fraction in
                 Task { @MainActor in
@@ -172,7 +188,12 @@ final class AppModel {
             phase = preferences.hasCompletedOnboarding ? .ready : .onboarding
             watchForWidgets(services.database)
             if let days = preferences.rawRetentionDays, !isDemo {
-                try await services.database.trimRawData(olderThan: days, now: services.now())
+                // Tidying up must never keep anyone from opening the app. The next launch tries again.
+                Task {
+                    do { try await services.trim(olderThan: days) } catch is CancellationError {} catch {
+                        Self.log.error("Old readings not removed: \(error.localizedDescription, privacy: .public)")
+                    }
+                }
             }
         } catch {
             Self.log.error("Could not open: \(error.localizedDescription, privacy: .public)")

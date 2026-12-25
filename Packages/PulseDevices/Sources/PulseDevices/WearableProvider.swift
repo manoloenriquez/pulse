@@ -88,6 +88,8 @@ public enum WearableUpdate: Hashable, Sendable {
     /// minute while recording, so that `lastMeasurementAt` can be saved. Safe to upsert.
     case deviceUpdated(WearableDevice)
     case invalidMeasurement(InvalidMeasurement)
+    /// Everything collected before the call to `flush(_:)` with this marker has been sent.
+    case flushed(UUID)
 }
 
 public protocol WearableProvider: Sendable {
@@ -109,10 +111,15 @@ public protocol WearableProvider: Sendable {
     func forget(_ id: UUID) async
     /// Hands out heartbeat intervals that are still being collected, without interrupting the recording.
     /// Call it when the app moves to the background, so that termination loses as little as possible.
-    func flush() async
+    /// Ends with `.flushed(marker)`, so a consumer knows when it has seen everything.
+    func flush(_ marker: UUID) async
 
     func snapshot() async -> WearableSnapshot
     func diagnostics() async -> DiagnosticsReport
+}
+
+extension WearableProvider {
+    public func flush() async { await flush(UUID()) }
 }
 
 /// Delivers every update to every stream, in order.

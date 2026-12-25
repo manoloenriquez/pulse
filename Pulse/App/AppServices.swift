@@ -20,12 +20,14 @@ final class AppServices {
     let workouts: WorkoutController
     let preferences: Preferences
     let now: () -> Date
+    private var trimming: Task<Void, any Error>?
+    private var isStopped = false
 
     init(isDemo: Bool, directory: URL, preferences: Preferences) throws {
         self.isDemo = isDemo
         self.preferences = preferences
         now = { Date() }
-        databaseURL = directory.appending(path: isDemo ? "demo.sqlite" : "pulse.sqlite")
+        databaseURL = directory.appending(path: Self.fileName(isDemo: isDemo))
         let database = try PulseDatabase(url: databaseURL)
         self.database = database
         coordinator = RollupCoordinator(database: database)
@@ -61,7 +63,25 @@ final class AppServices {
         }
     }
 
+    /// Deletes detailed readings older than `days`. A new choice replaces one that is still being carried out.
+    func trim(olderThan days: Int?) async throws {
+        let previous = trimming
+        previous?.cancel()
+        guard let days, !isStopped else { return }
+        let task = Task { [database, now = now()] in
+            _ = await previous?.result
+            try Task.checkCancellation()
+            try await database.trimRawData(olderThan: days, now: now)
+        }
+        trimming = task
+        try await task.value
+    }
+
+    /// Returns once nothing in this graph reads or writes any more.
     func stop() async {
+        isStopped = true
+        trimming?.cancel()
+        _ = await trimming?.result
         await workouts.suspend()
         await recorder.stop()
         await provider.disconnect()
@@ -76,14 +96,21 @@ final class AppServices {
         await simulator.connect(to: simulator.deviceID)
     }
 
-    /// Removes everything recorded or derived on this iPhone, including what widgets show.
+    /// Removes everything recorded or derived from the database.
     /// Everything that writes has to stop first; this graph cannot be used afterwards.
     func deleteEverything() async throws {
         await provider.disconnect()
         for device in history.devices { await provider.forget(device.id) }
         await stop()
         try await database.deleteEverything()
-        try await database.noteTimeZone(.current, at: now())
-        WidgetSnapshotStore.delete()
+    }
+
+    static func fileName(isDemo: Bool) -> String { isDemo ? "demo.sqlite" : "pulse.sqlite" }
+
+    /// Removes the demo with the files SQLite keeps beside it.
+    static func deleteDemo(in directory: URL) {
+        for suffix in ["", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(at: directory.appending(path: fileName(isDemo: true) + suffix))
+        }
     }
 }

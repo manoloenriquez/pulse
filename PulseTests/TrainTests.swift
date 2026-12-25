@@ -115,6 +115,11 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
         #expect(second.session == nil)
         #expect(second.unfinished != nil)
         #expect(second.draftFromUnfinished()?.workout.elapsedDuration == 900)
+        // Starting another one must not overwrite it.
+        let waiting = try await harness.database.activeSession()
+        await second.start(.yoga)
+        #expect(second.session == nil && second.isOccupied)
+        #expect(try await harness.database.activeSession() == waiting)
         try await second.discard()
         #expect(second.unfinished == nil)
         #expect(try await harness.database.activeSession() == nil)
@@ -158,6 +163,12 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
         try await next.discard()
     }
 
+    @Test func `the rest alert names nothing unless values are allowed`() {
+        #expect(RestNotifier.body(nextUp: "Bench Press, 80 kg", showsValues: true) == "Next: Bench Press, 80 kg")
+        #expect(!RestNotifier.body(nextUp: "Bench Press, 80 kg", showsValues: false).contains("Bench"))
+        #expect(RestNotifier.body(nextUp: nil, showsValues: true) == RestNotifier.body(nextUp: nil, showsValues: false))
+    }
+
     @Test func `without location the workout still runs`() async throws {
         let harness = try Harness()
         let controller = try harness.controller([.status(.denied)])
@@ -189,6 +200,8 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
         let stored = try await WorkoutEdit(workout: trimmed, original: original, log: StrengthLog()).save(to: harness.database, priority: SourcePriority())
         #expect(abs((stored.distanceMeters ?? 0) - 300) < 3)
         #expect(stored.pauses.isEmpty)
+        // Where the user was after the new end is gone, not only hidden.
+        #expect(try await harness.database.route(for: original.id) == Array(route[...20]))
         #expect(stored.activeDuration == 100)
     }
 

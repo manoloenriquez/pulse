@@ -42,7 +42,14 @@ final class RestNotifier {
     func schedule(end: Date, nextUp: String?, now: Date) {
         let delay = end.timeIntervalSince(now)
         guard preferences.notifications.restTimer, delay > 1 else { return cancel() }
-        enqueue { await Self.replace(after: delay, body: nextUp.map { "Next: \($0)" } ?? "Start your next set when you are ready.") }
+        let body = Self.body(nextUp: nextUp, showsValues: preferences.notifications.showsHealthValues)
+        enqueue { await Self.replace(after: delay, body: body) }
+    }
+
+    /// The exercise and its load appear on the Lock Screen only if the user allows values there.
+    nonisolated static func body(nextUp: String?, showsValues: Bool) -> String {
+        guard showsValues, let nextUp else { return "Start your next set when you are ready." }
+        return "Next: \(nextUp)"
     }
 
     func cancel() { enqueue { await Self.clear() } }

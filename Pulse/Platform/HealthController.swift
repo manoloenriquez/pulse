@@ -86,6 +86,8 @@ final class HealthController {
     func disconnect() async {
         guard let source else { return }
         preferences.usesHealthKit = false
+        // Connecting again later must not send workouts without a new decision.
+        disableExport()
         await stop()
         do {
             try await source.store.disableAllBackgroundDelivery()

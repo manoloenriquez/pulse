@@ -190,3 +190,35 @@ private func segment(
     try await db.setCheckpoint("later", data: Data([1]))
     #expect(await events.next() == [.settings])
 }
+
+@Test func aWorkoutIsStoredWholeOrNotAtAll() async throws {
+    let db = try PulseDatabase.inMemory()
+    let workout = Workout(
+        activity: .outdoorRun, start: epoch, end: epoch.addingTimeInterval(1000), timeZoneIdentifier: "UTC", origin: .tracked,
+        sourceID: .derived)
+    func point(_ offset: Double) -> RoutePoint {
+        RoutePoint(timestamp: epoch.addingTimeInterval(offset), latitude: 1, longitude: 1, horizontalAccuracy: 5)
+    }
+    try await db.saveActiveSession(Data([1]))
+    let stray = ExerciseSet(workoutID: UUID(), exerciseID: "bench-press", exerciseOrder: 0, setOrder: 0)
+    await #expect(throws: StoreError.invalidData) {
+        try await db.save(workout: workout, sets: [stray], route: [point(1)], endsActiveSession: true)
+    }
+    #expect(try await db.workout(id: workout.id) == nil)
+    #expect(try await db.activeSession() == Data([1]))
+
+    try await db.save(workout: workout, sets: [], route: [point(1), point(2)], endsActiveSession: true)
+    #expect(try await db.activeSession() == nil)
+    #expect(try await db.route(for: workout.id).count == 2)
+    // Nil keeps the route, a route replaces it.
+    try await db.save(workout: workout, sets: [], route: nil)
+    #expect(try await db.route(for: workout.id).count == 2)
+    try await db.save(workout: workout, sets: [], route: [point(2)])
+    #expect(try await db.route(for: workout.id) == [point(2)])
+
+    try await db.markExported(workout.id, as: "health")
+    #expect(try await db.workout(id: workout.id)?.exportedHealthKitID == "health")
+    try await db.deleteWorkout(id: workout.id)
+    try await db.markExported(workout.id, as: "health")
+    #expect(try await db.workout(id: workout.id) == nil)
+}

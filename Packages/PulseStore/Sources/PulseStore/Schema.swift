@@ -4,6 +4,8 @@ import GRDB
 /// Opening a newer database never initiates a downgrade.
 public enum StoreError: Error, Equatable {
     case newerSchema, invalidBackup, invalidData, invalidDestination
+    /// A backup made in the demo. Simulated records must never replace real ones.
+    case demoBackup
 }
 
 enum Schema {

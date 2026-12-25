@@ -280,8 +280,11 @@ nonisolated struct WorkoutEdit: Sendable {
     @concurrent func save(to database: PulseDatabase, priority: SourcePriority) async throws -> Workout {
         var result = workout
         result.pauses = workout.pauses.compactMap { $0.intersection(with: workout.interval) }.filter { $0.duration > 0 }
+        var kept: [RoutePoint]?
         if isTrimmed {
+            // Positions outside the new times are removed, not just hidden.
             let route = try await database.route(for: result.id).filter { $0.timestamp >= result.start && $0.timestamp <= result.end }
+            kept = route
             if !route.isEmpty, !isDistanceTyped {
                 let track = RouteTrack(stored: route, start: result.start, pauses: result.pauses, activity: result.activity)
                 result.distanceMeters = track.distance > 0 ? track.distance : nil
@@ -293,8 +296,7 @@ nonisolated struct WorkoutEdit: Sendable {
             result.maximumHeartRate = summary?.maximum
         }
         if !result.activity.supportsDistance { result.distanceMeters = nil }
-        try await database.save(workout: result)
-        try await database.save(sets: sets, for: result.id)
+        try await database.save(workout: result, sets: sets, route: kept)
         return result
     }
 }

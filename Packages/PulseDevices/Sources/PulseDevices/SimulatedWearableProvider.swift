@@ -89,7 +89,7 @@ public actor SimulatedWearableProvider: WearableProvider {
         resume()
     }
 
-    public func flush() { broadcaster.send(session.flush()) }
+    public func flush(_ marker: UUID) { broadcaster.send(session.flush() + [.flushed(marker)]) }
     public func snapshot() -> WearableSnapshot { session.snapshot }
     public func diagnostics() -> DiagnosticsReport { session.report(at: date) }
 

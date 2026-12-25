@@ -59,7 +59,7 @@ struct TrainView: View {
 
     private var startButton: some View {
         PrimaryActionButton(workouts.isActive ? "Open workout" : "Start workout", symbol: workouts.isActive ? nil : "play.fill") {
-            if workouts.isActive || workouts.unfinished != nil { router.showsActiveWorkout = true } else { router.sheet = .startWorkout }
+            if workouts.isOccupied { router.showsActiveWorkout = true } else { router.sheet = .startWorkout }
         }
         .accessibilityIdentifier("train.start")
     }
@@ -118,6 +118,8 @@ struct TrainView: View {
     }
 
     private func start(_ template: WorkoutTemplate) {
+        // Closing the sheet leads to the question whether that workout is finished.
+        guard workouts.unfinished == nil else { opensWorkout = true; sheet = nil; return }
         guard !workouts.isActive else { notice = "Finish the workout in progress first."; sheet = nil; return }
         Task {
             await workouts.start(template: template)

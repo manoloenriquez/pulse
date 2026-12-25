@@ -51,16 +51,21 @@ public actor RollupCoordinator {
         let moment = now()
         let timeline = try await database.timeZoneTimeline()
         let today = timeline.day(for: moment)
-        let dirty = try await database.dirtyDays().filter { $0.day <= today }
-        let generations = Dictionary(uniqueKeysWithValues: dirty.map { ($0.day, $0.generation) })
+        var dirty = try await database.dirtyDays().filter { $0.day <= today }
 
         // Union of [d, d + lookback], clipped to today. Iterating ordinals keeps them ascending.
         var days: [LocalDay] = []
-        for entry in dirty.map(\.day).sorted() {
-            let first = max(entry, days.last.map { $0 + 1 } ?? entry)
-            let last = min(entry + Self.lookback, today)
+        for entry in dirty {
+            let first = max(entry.day, days.last.map { $0 + 1 } ?? entry.day)
+            let last = entry.isDependent ? entry.day : min(entry.day + Self.lookback, today)
             if first <= last { days += DayRange(first, last).days }
         }
+        // On disk before the first day is done. If the app is closed halfway, the rest is still known.
+        if days.count > dirty.count {
+            try await database.markDependent(days)
+            dirty = try await database.dirtyDays().filter { $0.day <= today }
+        }
+        let generations = Dictionary(uniqueKeysWithValues: dirty.map { ($0.day, $0.generation) })
         if days.last != today { days.append(today) }
 
         let profile = try await database.setting(.profile)

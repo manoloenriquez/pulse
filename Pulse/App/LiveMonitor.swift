@@ -47,7 +47,7 @@ final class LiveMonitor {
             if let first = recent.first, first.date < limit.addingTimeInterval(-30) { recent.removeAll { $0.date < limit } }
         case .deviceUpdated(let device):
             if snapshot.device?.id == device.id { snapshot.device = device }
-        case .heartbeatIntervals, .gapClosed, .invalidMeasurement: break
+        case .heartbeatIntervals, .gapClosed, .invalidMeasurement, .flushed: break
         }
     }
 }

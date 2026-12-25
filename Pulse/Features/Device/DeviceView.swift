@@ -290,8 +290,7 @@ struct DeviceView: View {
 
     private func forget(_ device: WearableDevice, deletingData: Bool) {
         Task {
-            await live.provider.forget(device.id)
-            do { try await services?.database.deleteDevice(id: device.id, deleteData: deletingData) } catch { self.error = "The sensor could not be removed. Try again." }
+            do { try await services?.recorder.forget(device.id, deletingData: deletingData) } catch { self.error = "The sensor could not be removed. Try again." }
         }
     }
 }

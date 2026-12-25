@@ -68,6 +68,9 @@ final class Preferences {
     /// `nil` keeps raw samples forever.
     var rawRetentionDays: Int? { didSet { defaults.set(rawRetentionDays ?? 0, forKey: "retention.days") } }
 
+    /// Set while everything is being deleted. Still set at launch means that the app was closed halfway.
+    var isErasing: Bool { didSet { defaults.set(isErasing, forKey: "erasing") } }
+
     static let defaultPinned: [MetricID] = [.hrvRMSSD, .restingHeartRate, .steps, .energy]
 
     init(defaults: UserDefaults = .standard) {
@@ -90,6 +93,7 @@ final class Preferences {
         notifications = Self.load("notifications", defaults) ?? NotificationPreferences()
         let days = defaults.integer(forKey: "retention.days")
         rawRetentionDays = days > 0 ? days : nil
+        isErasing = defaults.bool(forKey: "erasing")
     }
 
     func reset() {
@@ -113,6 +117,8 @@ final class Preferences {
         pinnedMetrics = fresh.pinnedMetrics
         notifications = fresh.notifications
         rawRetentionDays = nil
+        // Last, so that an interrupted reset is repeated.
+        isErasing = false
     }
 
     private func store(_ value: some Encodable, _ key: String) {

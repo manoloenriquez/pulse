@@ -4,7 +4,7 @@ import PulseStore
 
 public extension SettingKey where Value == LocalDay? {
     /// Last day for which demo data was generated.
-    static var demoSeededDay: Self { SettingKey("demo.seededDay", defaultValue: nil) }
+    static var demoSeededDay: Self { SettingKey(PulseDatabase.demoMarker, defaultValue: nil) }
 }
 
 /// Fills an empty *demo* database with raw measurements. The engine then computes every score.

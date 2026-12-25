@@ -44,6 +44,8 @@ final class WorkoutController {
     private(set) var isSaveFailing = false
 
     var isActive: Bool { session != nil }
+    /// A session is running, or an earlier one still waits for a decision. Starting another would overwrite it.
+    var isOccupied: Bool { session != nil || unfinished != nil }
 
     @ObservationIgnored private let database: PulseDatabase
     @ObservationIgnored private let live: LiveMonitor
@@ -63,6 +65,8 @@ final class WorkoutController {
     @ObservationIgnored private var writer: Task<Void, Never>?
     /// Set while the saved session is being removed, so that a late write cannot bring it back.
     @ObservationIgnored private var isEnding = false
+    /// This object graph is being replaced and must not write any more.
+    @ObservationIgnored private var isSuspended = false
 
     convenience init(database: PulseDatabase, live: LiveMonitor, history: HistoryStore, health: HealthController,
                      preferences: Preferences, isDemo: Bool) {
@@ -161,9 +165,8 @@ final class WorkoutController {
     }
 
     private func begin(_ new: WorkoutSession, isResuming: Bool = false) async {
-        guard session == nil else { return }
+        guard session == nil, unfinished == nil else { return }
         session = new
-        unfinished = nil
         if reference.exercises.isEmpty { await reference.loadLibrary() }
         await reference.loadPrevious(new.strength.items.map(\.exerciseID), excluding: nil, before: new.start)
         await prepareLoad(for: new)
@@ -368,13 +371,19 @@ final class WorkoutController {
         guard let rest = session?.rest else { return restNotifier.cancel() }
         let left = rest.remaining(at: now)
         guard left > 0 else { session?.endRest(); return restNotifier.cancel() }
-        restNotifier.schedule(end: rest.end, nextUp: nextSetText, now: now)
+        updateRestAlert()
         restWatch = Task { [weak self] in
             guard (try? await Task.sleep(for: .seconds(left))) != nil, let self, session?.rest?.end == rest.end else { return }
             session?.endRest()
             restsFinished += 1
             changed(isUrgent: true)
         }
+    }
+
+    /// Also called when the notification settings change, so that the pending alert follows them.
+    func updateRestAlert() {
+        guard let rest = session?.rest else { return }
+        restNotifier.schedule(end: rest.end, nextUp: nextSetText, now: now)
     }
 
     private var nextSetText: String? {
@@ -407,11 +416,10 @@ final class WorkoutController {
             workout.averageHeartRate = summary.average
             workout.maximumHeartRate = summary.maximum
         }
-        // Saving again after a failure repeats the same records and is harmless.
-        try await database.save(workout: workout)
-        if !draft.sets.isEmpty { try await database.save(sets: draft.sets, for: workout.id) }
-        if !draft.route.isEmpty { try await database.append(route: draft.route, to: workout.id) }
-        try await clear()
+        // The workout appears and the running session disappears in one step. A failure leaves everything as it was.
+        try await end { [database, workout] in
+            try await database.save(workout: workout, sets: draft.sets, route: draft.route, endsActiveSession: true)
+        }
         await health.export(workout)
     }
 
@@ -420,7 +428,7 @@ final class WorkoutController {
     /// Saves the workout and stops listening, before this object graph is replaced. `restore()` picks it up again.
     func suspend() async {
         await persist()
-        isEnding = true
+        isSuspended = true
         stopWork()
         restNotifier.cancel()
         activityController.end()
@@ -431,11 +439,14 @@ final class WorkoutController {
         (readings, positions, heartbeat, restWatch) = (nil, nil, nil, nil)
     }
 
-    private func clear() async throws {
+    private func clear() async throws { try await end { [database] in try await database.saveActiveSession(nil) } }
+
+    /// `removal` takes the stored session away. Nothing here changes unless that works.
+    private func end(_ removal: () async throws -> Void) async throws {
         isEnding = true
         defer { isEnding = false }
         await writer?.value
-        try await database.saveActiveSession(nil)
+        try await removal()
         stopWork()
         restNotifier.cancel()
         activityController.end()
@@ -461,7 +472,7 @@ final class WorkoutController {
 
     /// Each write waits for the one before it and then takes the newest state, so an old one can never win.
     private func save() {
-        guard session != nil, !isEnding else { return }
+        guard session != nil, !isEnding, !isSuspended else { return }
         writer = Task { [writer] in
             await writer?.value
             guard let session else { return }

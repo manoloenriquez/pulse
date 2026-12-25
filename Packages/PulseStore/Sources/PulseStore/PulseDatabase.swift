@@ -22,6 +22,7 @@ public final class PulseDatabase: Sendable {
                 [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                 ofItemAtPath: directory.path)
         #endif
+        Self.removeStagedCopies(in: directory)
         // Run transactional DDL before switching an existing rollback-journal file to WAL.
         let queue = try DatabaseQueue(path: url.path)
         try queue.read { try Schema.validate($0) }
@@ -29,7 +30,7 @@ public final class PulseDatabase: Sendable {
         if pending {
             // GRDB creates its migration ledger before the first migration transaction.
             // Stage upgrades so even a failed first migration leaves no ledger behind.
-            let temporary = directory.appendingPathComponent(UUID().uuidString)
+            let temporary = directory.appendingPathComponent(UUID().uuidString + Self.stagingSuffix)
             defer { try? FileManager.default.removeItem(at: temporary) }
             let staged = try DatabaseQueue(path: temporary.path)
             try queue.backup(to: staged)
