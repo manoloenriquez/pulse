@@ -89,6 +89,32 @@ import XCTest
         XCTAssertFalse(app.buttons["sleep.edit"].waitForExistence(timeout: 6))
     }
 
+    func testJournalAnswersAreKept() {
+        var app = firstLaunch()
+        tab(app, "Journal")
+        XCTAssertTrue(app.staticTexts["0 of 14 answered"].firstMatch.waitForExistence(timeout: 10))
+        let yes = app.buttons["Yes"].firstMatch
+        app.reveal(yes)
+        yes.tap()
+        XCTAssertTrue(app.staticTexts["1 of 14 answered"].firstMatch.waitForExistence(timeout: 5))
+        app.terminate()
+
+        app = XCUIApplication.pulse(open: "pulse://tab/journal")
+        XCTAssertTrue(app.staticTexts["1 of 14 answered"].firstMatch.waitForExistence(timeout: 30), "The answer was lost")
+    }
+
+    func testReportsAndInsightsOpen() {
+        let app = XCUIApplication.pulse(demo: true, open: "pulse://tab/trends")
+        XCTAssertTrue(app.buttons["trends.weekReport"].waitForExistence(timeout: 90))
+        app.buttons["trends.weekReport"].tap()
+        XCTAssertTrue(app.buttons["report.share"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let insights = app.buttons["trends.insights"]
+        app.reveal(insights, limit: 25)
+        insights.tap()
+        XCTAssertTrue(app.staticTexts["Findings"].waitForExistence(timeout: 15))
+    }
+
     func testDemoCanBeLeftFromTheBanner() {
         let app = XCUIApplication.pulse(demo: true)
         let leave = app.buttons["Leave demo"].firstMatch
@@ -100,7 +126,8 @@ import XCTest
     }
 
     func testAccessibilityAudit() throws {
-        for link in ["pulse://tab/today", "pulse://tab/health", "pulse://metric/recovery", "pulse://metric/sleep"] {
+        for link in ["pulse://tab/today", "pulse://tab/health", "pulse://metric/recovery", "pulse://metric/sleep",
+                     "pulse://tab/trends", "pulse://tab/journal"] {
             let app = XCUIApplication.pulse(demo: true, open: link)
             XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90))
             Thread.sleep(forTimeInterval: 1.5)

@@ -66,9 +66,9 @@ struct HealthView: View {
                         let earlier = summary?.values[metric] == nil && metric.changesSlowly ? history.latest(metric, upTo: day) : nil
                         MetricSummary(metric: metric, value: summary?.values[metric] ?? earlier?.value,
                                       baseline: summary?.baselines[metric] ?? (metric.isScore ? history.typicalRange(metric, before: day) : nil),
-                                      trend: history.trend(metric, endingAt: day),
+                                      trend: metric.changesSlowly ? [] : history.trend(metric, endingAt: day),
                                       unavailableText: day == history.today ? "Nothing yet today" : "Not recorded",
-                                      note: earlier.map { "Last recorded \(DateNavigator.title($0.day, today: history.today))" })
+                                      note: earlier.map { "Last recorded \(DateNavigator.phrase($0.day, today: history.today))" })
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("health.\(metric.rawValue)")

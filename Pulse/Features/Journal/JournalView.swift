@@ -30,6 +30,7 @@ struct JournalView: View {
         .screenBackground()
         .navigationTitle("Journal")
         .toolbar {
+            AppToolbar()
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Manage questions", systemImage: "slider.horizontal.3") { showsManage = true }
                     .accessibilityIdentifier("journal.manage")

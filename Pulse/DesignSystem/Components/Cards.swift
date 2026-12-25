@@ -36,6 +36,7 @@ struct MetricSummary: View {
                     .accessibilityHidden(true)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, Space.m)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)

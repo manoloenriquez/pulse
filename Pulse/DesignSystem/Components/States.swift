@@ -144,6 +144,11 @@ struct DateNavigator: View {
         }
     }
 
+    /// The day inside a sentence: "last recorded yesterday".
+    static func phrase(_ day: LocalDay, today: LocalDay) -> String {
+        today - day <= 1 ? title(day, today: today).lowercased() : title(day, today: today)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             step("chevron.left", label: "Previous day", offset: -1, enabled: earliest.map { day > $0 } ?? true)

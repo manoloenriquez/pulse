@@ -134,7 +134,12 @@ private struct DemoBanner: View {
 
     var body: some View {
         HStack {
-            Text("Demo. These numbers are simulated.").font(.footnote.weight(.medium)).foregroundStyle(Palette.textPrimary)
+            ViewThatFits(in: .horizontal) {
+                Text("Demo. These numbers are simulated.")
+                Text("Demo, simulated data")
+                Text("Demo data")
+            }
+            .font(.footnote.weight(.medium)).foregroundStyle(Palette.textPrimary).lineLimit(1)
             Spacer()
             Button("Leave") { isLeaving = true }.font(.footnote.weight(.semibold)).frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                 .contentShape(.rect).accessibilityLabel("Leave demo")

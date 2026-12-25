@@ -31,6 +31,7 @@ struct TrendsView: View {
         }
         .screenBackground()
         .navigationTitle("Trends")
+        .toolbar { AppToolbar() }
         .task(id: Query(choice: choice, revision: history.revision, retry: retry)) { await load() }
     }
 
