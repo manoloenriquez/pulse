@@ -13,8 +13,13 @@ nonisolated struct HealthKitSource: HealthDataSource {
         var read = Set<HKObjectType>(types.compactMap(\.sampleType))
         read.formUnion([route, HKQuantityType(.distanceCycling), HKQuantityType(.distanceSwimming),
                         HKQuantityType(.distanceRowing)])
-        try await store.requestAuthorization(toShare: [.workoutType(), route, HKQuantityType(.activeEnergyBurned)],
-                                             read: read)
+        // Writing is asked for separately, only when the user turns on saving workouts.
+        try await store.requestAuthorization(toShare: [], read: read)
+    }
+
+    func requestSharing() async throws {
+        try await store.requestAuthorization(toShare: [.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.activeEnergyBurned)],
+                                             read: [])
     }
 
     func page(for type: HealthRecordType, since: Date, anchor: Data?, limit: Int) async throws -> HealthPage {

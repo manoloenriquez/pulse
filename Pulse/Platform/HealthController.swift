@@ -68,6 +68,15 @@ final class HealthController {
         }
     }
 
+    /// Turns on saving workouts to Apple Health. Returns whether the user allowed it.
+    func enableExport() async -> Bool {
+        guard let source else { return false }
+        try? await source.requestSharing()
+        let isAllowed = await source.canShareWorkouts()
+        preferences.exportsWorkouts = isAllowed
+        return isAllowed
+    }
+
     func disconnect() async {
         guard let source else { return }
         preferences.usesHealthKit = false

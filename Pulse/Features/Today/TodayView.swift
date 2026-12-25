@@ -275,8 +275,8 @@ private struct SensorRow: View {
                     }
                 }
                 .padding(.vertical, Space.m)
-                .overlay(alignment: .top) { Divider().overlay(Palette.hairline) }
-                .overlay(alignment: .bottom) { Divider().overlay(Palette.hairline) }
+                .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -303,7 +303,8 @@ private struct SuggestionSection: View {
     @State private var explained: Recommendation?
 
     var body: some View {
-        let items = Coach.recommendations(history: history, day: day)
+        // The section on contributors already explains the score.
+        let items = Coach.recommendations(history: history, day: day).filter { $0.kind != .recoveryExplanation }
         if let first = items.first {
             VStack(alignment: .leading, spacing: Space.l) {
                 SectionHeader(day == history.today ? "Suggestion for today" : "Suggestion on this day")

@@ -149,7 +149,7 @@ final class AppModel {
         }
     }
 
-    private func publishWidgets() {
+    func publishWidgets() {
         guard let services, preferences.hasCompletedOnboarding else { return }
         let snapshot = WidgetSnapshot(history: services.history, isDemo: services.isDemo,
                                       showsOnLockScreen: preferences.showsHealthOnLockScreen)

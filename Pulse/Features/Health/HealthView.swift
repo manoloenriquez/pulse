@@ -138,11 +138,12 @@ struct AppToolbar: ToolbarContent {
                 Label(live.heartRate.map { "Sensor, \(Int($0.rounded())) beats per minute" } ?? "Sensor, \(live.snapshot.statusText)",
                       systemImage: symbol)
             }
+            .tint(live.heartRate == nil ? Palette.textPrimary : Palette.recovery)
             .accessibilityIdentifier("toolbar.device")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button { router.sheet = .settings } label: { Label("Settings", systemImage: "gearshape") }
-                .accessibilityIdentifier("toolbar.settings")
+                .tint(Palette.textPrimary).accessibilityIdentifier("toolbar.settings")
         }
     }
 
