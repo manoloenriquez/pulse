@@ -43,8 +43,9 @@ struct TrainView: View {
                     Button("Log a past workout", systemImage: "square.and.pencil") { sheet = .log }
                     Button("New template", systemImage: "list.bullet.rectangle") { sheet = .newTemplate }
                 }
-                .accessibilityIdentifier("train.more")
+                .tint(Palette.textPrimary).accessibilityIdentifier("train.more")
             }
+            AppToolbar()
         }
         .sheet(item: $sheet, onDismiss: { if opensWorkout { opensWorkout = false; router.showsActiveWorkout = true } }) { content($0) }
         .alert(notice ?? "", isPresented: Binding { notice != nil } set: { if !$0 { notice = nil } }) { Button("OK") {} }

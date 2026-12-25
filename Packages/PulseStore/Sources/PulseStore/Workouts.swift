@@ -112,8 +112,9 @@ extension PulseDatabase {
         }
     }
 
+    /// Announces nothing: the running workout saves itself every few seconds, and no other screen shows it.
     public func saveActiveSession(_ data: Data?) async throws {
-        try await write([.workouts]) { tx in
+        try await write([]) { tx in
             try tx.db.execute(sql: "DELETE FROM active_session")
             if let data { try tx.db.execute(sql: "INSERT INTO active_session VALUES(1,?)", arguments: [data]) }
         }
@@ -127,6 +128,19 @@ extension PulseDatabase {
 extension Transaction {
     func markWorkout(_ id: UUID) throws {
         try markRows("SELECT start,end FROM workout WHERE id=?", [id.uuidString])
+    }
+
+    /// Another app's workout read again. What the user changed here stays; times and measurements follow the source.
+    func saveImported(_ workout: Workout) throws {
+        var workout = workout
+        let existing: [Workout] = try db.records("SELECT payload FROM workout WHERE id=? AND origin='imported'", [workout.id.uuidString])
+        if let existing = existing.first {
+            workout.activity = existing.activity
+            workout.title = existing.title ?? workout.title
+            workout.notes = existing.notes ?? workout.notes
+            workout.perceivedExertion = existing.perceivedExertion ?? workout.perceivedExertion
+        }
+        try save(workout)
     }
 
     func save(_ workout: Workout) throws {

@@ -24,6 +24,30 @@ import XCTest
         tour([("heartrate", "pulse://metric/heartRate", 2), ("hrv", "pulse://metric/hrvRMSSD", 2), ("energy", "pulse://metric/energy", 2),
               ("stress", "pulse://metric/stress", 2), ("steps", "pulse://metric/steps", 1)])
     }
+    /// Workouts in progress and stored ones, opened with the arguments of `TrainStage`.
+    func testWorkouts() {
+        let appearance = environment["APPEARANCE"] ?? "dark"
+        let stages: [(name: String, link: String, stage: [String], pages: Int)] = [
+            ("start", "pulse://workout/start", [], 1),
+            ("active-run", "pulse://workout/active", ["-workout", "run"], 2),
+            ("active-strength", "pulse://workout/active", ["-workout", "rest"], 2),
+            ("review", "pulse://workout/active", ["-workout", "run", "-review"], 1),
+            ("workout-run", "pulse://tab/train", ["-train", "run"], 3),
+            ("workout-strength", "pulse://tab/train", ["-train", "strength"], 2),
+            ("history", "pulse://tab/train", ["-train", "history"], 1),
+            ("records", "pulse://tab/train", ["-train", "records"], 1),
+        ]
+        for stage in stages {
+            let app = XCUIApplication.pulse(demo: true, appearance: appearance, open: stage.link, textSize: environment["TEXT_SIZE"], stage: stage.stage)
+            XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 90), stage.name)
+            Thread.sleep(forTimeInterval: 2.5)
+            for page in 1...stage.pages {
+                if page > 1 { app.swipeUp(velocity: .slow); Thread.sleep(forTimeInterval: 0.5) }
+                capture(app, "\(appearance)-\(stage.name)-\(page)")
+            }
+        }
+    }
+
     func testDevice() { tour([("device", "pulse://device", 2)]) }
     func testTabs() { tour([("train", "pulse://tab/train", 2), ("trends", "pulse://tab/trends", 3), ("journal", "pulse://tab/journal", 2)]) }
 

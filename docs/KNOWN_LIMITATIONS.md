@@ -28,12 +28,21 @@ source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) be
 - Calories come only from Apple Health.
 - Habit insights show what tends to occur together. They cannot show causes.
 
+## Workouts
+
+- Swimming can only be logged afterwards. Pulse has no way to count laps.
+- Treadmill and indoor distance is what you enter. Pulse does not estimate it from motion.
+- Distance and pace come from the iPhone's GPS, not from the watch or band.
+- The exercise library has no videos.
+
 ## Apple Health
 
 - iOS never reveals that reading was refused. Pulse can only say that nothing readable was found.
 - The first import covers 400 days, and 90 days of detailed heart rate.
 - Routes that another app attaches to a workout later, without changing the workout, are not picked up.
 - Background updates arrive when iOS allows, not on a schedule.
+- What you change or delete in Pulse stays in Pulse. A workout already saved to Apple Health is not changed or removed
+  there; delete it in the Health app.
 
 ## App
 

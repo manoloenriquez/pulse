@@ -269,6 +269,28 @@ struct SimulatorTests {
         #expect(snapshot.connection == .receiving)
     }
 
+    @Test func heartRateFollowsExercise() async {
+        let result = await collect(SimulatedWearableProvider(startDate: start, pace: .manual)) { provider in
+            await provider.connect(to: provider.deviceID)
+            await provider.advance(by: 120)
+            await provider.setExercising(true)
+            await provider.advance(by: 300)
+            await provider.setExercising(false)
+            await provider.advance(by: 400)
+        }
+        let rates = result.updates.compactMap { update -> (Double, Double)? in
+            guard case .heartRate(let sample) = update else { return nil }
+            return (sample.timestamp.timeIntervalSince(start), sample.bpm)
+        }
+        func mean(_ range: Range<Double>) -> Double {
+            let values = rates.filter { range.contains($0.0) }.map(\.1)
+            return values.reduce(0, +) / Double(max(values.count, 1))
+        }
+        #expect((55...66).contains(mean(20..<110)))
+        #expect((132...158).contains(mean(330..<420)))
+        #expect((55...70).contains(mean(700..<820)))
+    }
+
     @Test(.timeLimit(.minutes(1))) func followsTheClock() async throws {
         let provider = SimulatedWearableProvider(pace: .realTime(speed: 50))
         let stream = provider.updates()

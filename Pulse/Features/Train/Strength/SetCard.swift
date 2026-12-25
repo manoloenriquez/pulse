@@ -122,7 +122,7 @@ struct SetCard: View {
     private func stepper(value: Double?, unit: String, digits: Int, name: String, down: @escaping () -> Void, up: @escaping () -> Void,
                          commit: @escaping (Double) -> Void) -> some View {
         HStack(spacing: Space.s) {
-            StepButton(symbol: "minus", label: "Less \(name.lowercased())", action: down)
+            StepButton(symbol: "minus", label: "Decrease \(name.lowercased())", action: down)
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 NumberField(title: name, value: value, maximumFractionDigits: digits, font: .metric(.title), alignment: .trailing, onCommit: commit)
                     .fixedSize(horizontal: false, vertical: true)
@@ -130,7 +130,7 @@ struct SetCard: View {
             }
             .minimumScaleFactor(0.6)
             .frame(maxWidth: .infinity)
-            StepButton(symbol: "plus", label: "More \(name.lowercased())", action: up)
+            StepButton(symbol: "plus", label: "Increase \(name.lowercased())", action: up)
         }
         .sensoryFeedback(.selection, trigger: value)
     }

@@ -157,7 +157,8 @@ struct MetricFormatter {
     /// Loads lifted: at most two decimals, trailing zeros dropped (62.5, 60).
     func load(_ kilograms: Double) -> Output {
         let value = weight == .kilograms ? kilograms : kilograms * 2.204_622_621_8
-        return .init(value: value.formatted(.number.precision(.fractionLength(0...2)).rounded(increment: 0.25)),
+        // Rounded by hand: a rounding increment makes the formatter keep trailing zeros.
+        return .init(value: ((value * 4).rounded() / 4).formatted(.number.precision(.fractionLength(0...2))),
                      unit: weight == .kilograms ? "kg" : "lb")
     }
 

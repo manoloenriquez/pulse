@@ -1,6 +1,6 @@
 # Architecture
 
-Pulse is a local-first iOS 18+ app. There is no server, no account and no network request in the
+Pulse is a local-first iOS 18+ app. There is no server, no account and no network request of its own (Apple Maps loads map images for routes) in the
 app. All domain logic lives in Swift packages that build and test on macOS with `swift test`; the
 app target holds SwiftUI, and only the code that needs iOS-only frameworks.
 
@@ -57,6 +57,12 @@ PulseWidgets.appex ── reads a small snapshot file in the App Group, never th
     result as a derived value first.
 13. **Coaching order.** `CoachingEngine` returns rule-based suggestions with their evidence. The app
     re-ranks them by the user's goals and never changes what a rule says.
+
+14. **A running workout** is saved as one JSON record after every change and every 15 seconds, and restored on launch.
+    After a long absence the user decides whether it ended. Saving it announces no change, because no other screen
+    shows it.
+15. **Importing a workout again** keeps the title, notes, effort and activity the user set; times and measurements
+    follow the source.
 
 ## Package API contracts
 

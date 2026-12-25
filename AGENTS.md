@@ -30,7 +30,8 @@ xcodebuild ... test                            # app and UI tests
 ```
 
 Start with the demo: scheme `Pulse Demo`, or launch argument `-demo`. Debug builds also accept `-uiTesting`
-(own storage), `-resetState`, `-appearance dark|light` and `-open pulse://metric/recovery`.
+(own storage), `-resetState`, `-appearance dark|light`, `-open pulse://metric/recovery`, `-sensor <scenario>` and the
+workout states listed in `TrainStage.swift`.
 
 ## Environment
 

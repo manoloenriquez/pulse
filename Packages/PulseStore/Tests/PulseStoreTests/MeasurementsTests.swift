@@ -166,8 +166,8 @@ func sample(
             .init(externalID: "bad", stage: .rem, start: epoch, end: epoch, sourceID: .manual, timeZoneIdentifier: "UTC")
         ])
     await #expect(throws: (any Error).self) { try await db.commitImport(invalid) }
-    try await db.saveActiveSession(Data([1]))
-    #expect(await events.next() == [.workouts])
+    try await db.setCheckpoint("later", data: Data([1]))
+    #expect(await events.next() == [.settings])
     #expect(try await db.latestHeartRate() == nil)
 }
 

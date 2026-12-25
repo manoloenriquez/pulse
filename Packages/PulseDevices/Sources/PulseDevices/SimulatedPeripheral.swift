@@ -34,6 +34,8 @@ struct SimulatedHeart: Sendable {
     private var generator: SeededGenerator
     /// Time of the most recent beat, in seconds since the simulation began.
     private(set) var lastBeat: Double
+    /// When the wearer began to exercise and when they stopped.
+    var exertion: (start: Double, end: Double?)?
     /// Beat times are rounded to whole ticks, and the remainder carried over, so the intervals add up exactly.
     private var recent: [UInt16] = []
 
@@ -67,13 +69,23 @@ struct SimulatedHeart: Sendable {
 
     /// The average over the last few beats, as real sensors report it.
     var displayedBPM: Int {
-        guard !recent.isEmpty else { return Int(Self.targetBPM(scenario, at: lastBeat).rounded()) }
+        guard !recent.isEmpty else { return Int(target.rounded()) }
         let mean = Double(recent.reduce(0) { $0 + Int($1) }) / Double(recent.count) / 1024
         return Int((60 / mean).rounded())
     }
 
+    /// Exercise raises heart rate within a minute or two, and rest brings it down again at a similar pace.
+    private var target: Double {
+        let base = Self.targetBPM(scenario, at: lastBeat)
+        guard scenario != .workout, let exertion else { return base }
+        func approach(_ seconds: Double) -> Double { 1 - exp(-max(0, seconds) / 50) }
+        let reached = approach((exertion.end ?? lastBeat) - exertion.start)
+        let left = exertion.end.map { 1 - approach(lastBeat - $0) } ?? 1
+        return base + (146 + 10 * sin(lastBeat / 70) - base) * reached * left
+    }
+
     private mutating func nextInterval() -> UInt16 {
-        let bpm = Self.targetBPM(scenario, at: lastBeat)
+        let bpm = target
         // Full variability at rest, almost none at 160 bpm.
         let calm = min(1, max(0.05, (160 - bpm) / 100))
         let breathing = 0.045 * sin(2 * .pi * 0.25 * lastBeat)
@@ -176,7 +188,9 @@ struct SimulatedPeripheral: Sendable {
             schedule(.event(.link(.subscribed(id))), at: time + 0.1)
             guard scenario != .silent else { return }
             isNotifying = true
+            let exertion = heart.exertion
             heart = SimulatedHeart(scenario: scenario, seed: heartSeed.next(), startingAt: time)
+            heart.exertion = exertion
             schedule(.notify(link: link), at: time + 1)
         case .resubscribe:
             guard isLinked else { return }
@@ -193,6 +207,10 @@ struct SimulatedPeripheral: Sendable {
         case .stopScan, .wake, .cancelWake:
             break
         }
+    }
+
+    mutating func setExercising(_ isExercising: Bool, at time: Double) {
+        if isExercising { heart.exertion = (time, nil) } else if heart.exertion?.end == nil { heart.exertion?.end = time }
     }
 
     /// Switching the radio off drops the link and every request without a callback, as iOS does.

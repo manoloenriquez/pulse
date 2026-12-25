@@ -142,6 +142,80 @@ import XCTest
         XCTAssertTrue(leave.waitForNonExistence(timeout: 20))
     }
 
+    func testAWorkoutSurvivesARelaunchAndIsStored() {
+        var app = firstLaunch()
+        tab(app, "Train")
+        app.buttons["train.start"].tap()
+        XCTAssertTrue(app.buttons["start.indoorRun"].waitForExistence(timeout: 5))
+        app.buttons["start.indoorRun"].tap()
+        XCTAssertTrue(app.buttons["active.pause"].waitForExistence(timeout: 10))
+        app.buttons["active.pause"].tap()
+        XCTAssertTrue(app.buttons["active.resume"].waitForExistence(timeout: 5))
+        app.buttons["active.resume"].tap()
+        app.terminate()
+
+        app = .pulse(open: "pulse://tab/train")
+        XCTAssertTrue(app.buttons["train.start"].waitForExistence(timeout: 30))
+        XCTAssertEqual(app.buttons["train.start"].label, "Open workout", "The running workout was lost")
+        app.buttons["train.start"].tap()
+        XCTAssertTrue(app.buttons["active.finish"].waitForExistence(timeout: 10))
+        app.buttons["active.finish"].tap()
+        XCTAssertTrue(app.buttons["finish.save"].waitForExistence(timeout: 10))
+        capture(app, "review-empty")
+        app.buttons["finish.save"].tap()
+        XCTAssertTrue(app.buttons["finish.save"].waitForNonExistence(timeout: 15))
+        app.terminate()
+
+        app = .pulse(open: "pulse://tab/train")
+        XCTAssertTrue(app.buttons["train.history"].waitForExistence(timeout: 30), "The workout was not stored")
+        XCTAssertEqual(app.buttons["train.start"].label, "Start workout")
+        capture(app, "train-first-workout")
+    }
+
+    func testStrengthSetsAreLogged() {
+        let app = firstLaunch()
+        tab(app, "Train")
+        app.buttons["train.start"].tap()
+        XCTAssertTrue(app.buttons["start.strength"].waitForExistence(timeout: 5))
+        app.buttons["start.strength"].tap()
+        XCTAssertTrue(app.buttons["strength.add"].waitForExistence(timeout: 10))
+        app.buttons["strength.add"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("back squat")
+        let squat = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'back squat'")).firstMatch
+        XCTAssertTrue(squat.waitForExistence(timeout: 5))
+        squat.tap()
+        app.buttons["exercises.add"].tap()
+        let done = app.buttons["set.complete.1"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        app.buttons["Increase weight"].firstMatch.tap()
+        app.buttons["Increase repetitions"].firstMatch.tap()
+        capture(app, "strength-set")
+        app.reveal(done)
+        done.tap()
+        XCTAssertTrue(app.buttons["rest.skip"].waitForExistence(timeout: 5), "No rest timer after a set")
+        app.buttons["rest.skip"].tap()
+        app.buttons["active.finish"].tap()
+        XCTAssertTrue(app.buttons["finish.save"].waitForExistence(timeout: 10))
+        app.buttons["finish.save"].tap()
+        XCTAssertTrue(app.buttons["finish.save"].waitForNonExistence(timeout: 15))
+        tab(app, "Train")
+        let records = app.buttons["train.records"]
+        app.reveal(records)
+        records.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'back squat'")).firstMatch.waitForExistence(timeout: 10)
+            || squat.exists, "The set did not reach the records")
+        capture(app, "records-first")
+    }
+
+    func testAnOldWorkoutAsksWhatToDo() {
+        let app = XCUIApplication.pulse(demo: true, stage: ["-workout", "stale"])
+        XCTAssertTrue(app.buttons["recovery.finish"].waitForExistence(timeout: 90) || app.buttons["workout.banner"].exists)
+        capture(app, "workout-stale")
+    }
+
     func testSettingsAreKept() {
         var app = firstLaunch()
         app.buttons["toolbar.settings"].firstMatch.tap()
@@ -172,7 +246,7 @@ import XCTest
 
     func testAccessibilityAudit() throws {
         for link in ["pulse://tab/today", "pulse://tab/health", "pulse://metric/recovery", "pulse://metric/sleep",
-                     "pulse://tab/trends", "pulse://tab/journal"] {
+                     "pulse://tab/train", "pulse://tab/trends", "pulse://tab/journal"] {
             let app = XCUIApplication.pulse(demo: true, open: link)
             XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90))
             Thread.sleep(forTimeInterval: 1.5)

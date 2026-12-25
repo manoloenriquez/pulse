@@ -21,12 +21,12 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 - [x] Health, metric details, sleep, recovery, strain, energy, stress, heart rate
 - [x] Sensor, troubleshooting, connection report, simulated sensor situations in the demo
 - [x] Settings
-- [ ] Train: cardio, strength, history, records
+- [x] Train: cardio, strength, templates, library, history, records, recovery after a relaunch (GPS simulated only)
 - [x] Journal, Trends, insights, reports
 
 ## System
 - [~] Widgets
-- [ ] Live Activity
+- [~] Live Activity (seen in the simulator, not on an iPhone)
 - [~] App Intents
 - [~] Notifications (planning tested, delivery not)
 - [x] App lock

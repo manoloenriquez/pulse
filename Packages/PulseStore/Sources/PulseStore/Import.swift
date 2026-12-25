@@ -67,7 +67,7 @@ extension PulseDatabase {
                     try tx.markRows("SELECT start,end FROM workout WHERE external=? AND origin='imported'", [id])
                     try tx.db.execute(sql: "DELETE FROM workout WHERE external=? AND origin='imported'", arguments: [id])
                 }
-                for workout in batch.workouts { try tx.save(workout) }
+                for workout in batch.workouts { try tx.saveImported(workout) }
             }
             try tx.db.execute(
                 sql: "INSERT OR REPLACE INTO sync_checkpoint VALUES(?,?)", arguments: [batch.key, batch.anchor])

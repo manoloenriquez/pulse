@@ -110,6 +110,13 @@ public actor SimulatedWearableProvider: WearableProvider {
         resume()
     }
 
+    /// Lets heart rate follow a workout in the demo.
+    public func setExercising(_ isExercising: Bool) {
+        catchUp()
+        peripheral.setExercising(isExercising, at: time)
+        resume()
+    }
+
     private var date: Date { startDate.addingTimeInterval(time) }
 
     private func activate() {

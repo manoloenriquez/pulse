@@ -134,9 +134,11 @@ struct InteractiveTimeSeriesChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+            AxisMarks(values: .automatic(desiredCount: isWithinHours ? 3 : 5)) { _ in
                 // A night touches two dates; repeating them under every hour would not fit.
-                if isWithinADay {
+                if isWithinHours {
+                    AxisValueLabel(format: .dateTime.hour().minute()).font(.caption2).foregroundStyle(Palette.textSecondary)
+                } else if isWithinADay {
                     AxisValueLabel(format: .dateTime.hour()).font(.caption2).foregroundStyle(Palette.textSecondary)
                 } else {
                     AxisValueLabel().font(.caption2).foregroundStyle(Palette.textSecondary)
@@ -145,10 +147,13 @@ struct InteractiveTimeSeriesChart: View {
         }
     }
 
-    private var isWithinADay: Bool {
+    private var shownHours: Double {
         let shown = domain ?? defaultDomain
-        return shown.upperBound.timeIntervalSince(shown.lowerBound) <= 36 * 3600
+        return shown.upperBound.timeIntervalSince(shown.lowerBound) / 3600
     }
+    private var isWithinADay: Bool { shownHours <= 36 }
+    /// Short enough that several marks share an hour, like a workout.
+    private var isWithinHours: Bool { shownHours <= 4 }
 
     private var defaultDomain: ClosedRange<Date> {
         guard let first = points.first?.date, let last = points.last?.date, first < last else {

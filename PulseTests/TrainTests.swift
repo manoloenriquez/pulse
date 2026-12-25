@@ -52,6 +52,22 @@ private final class Clock { var now = Date(timeIntervalSince1970: 1_766_650_000)
 }
 
 @MainActor @Suite(.serialized) struct TrainControllerTests {
+    @Test func `leaving a data set saves the workout and stops writing to it`() async throws {
+        let harness = try Harness()
+        let first = try harness.controller()
+        await first.start(.indoorRun)
+        await first.suspend()
+        let stored = try await harness.database.activeSession()
+        #expect(stored != nil)
+        first.rename("Too late")
+        await first.persist()
+        #expect(try await harness.database.activeSession() == stored)
+
+        let second = try harness.controller()
+        await second.restore()
+        #expect(second.session?.activity == .indoorRun)
+    }
+
     @Test func `a run records distance, survives a relaunch and is stored with its route`() async throws {
         let harness = try Harness()
         let points = harness.points(41, from: harness.clock.now)

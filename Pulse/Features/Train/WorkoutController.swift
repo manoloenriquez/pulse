@@ -245,8 +245,16 @@ final class WorkoutController {
         activityController.update(activityState(at: now), at: now)
     }
 
+    /// The demo's heart works harder during a workout.
+    private func updateSimulatedEffort() {
+        guard let simulator = live.provider as? SimulatedWearableProvider else { return }
+        let isExercising = session?.isRunning == true && !isEnding
+        Task { await simulator.setExercising(isExercising) }
+    }
+
     /// GPS runs only during an outdoor workout that is not paused.
     private func updatePositions() {
+        updateSimulatedEffort()
         positions?.cancel()
         positions = nil
         guard let session, session.activity.supportsRoute, session.isRunning else {
@@ -409,17 +417,31 @@ final class WorkoutController {
 
     func discard() async throws { try await clear() }
 
+    /// Saves the workout and stops listening, before this object graph is replaced. `restore()` picks it up again.
+    func suspend() async {
+        await persist()
+        isEnding = true
+        stopWork()
+        restNotifier.cancel()
+        activityController.end()
+    }
+
+    private func stopWork() {
+        for task in [readings, positions, heartbeat, restWatch] { task?.cancel() }
+        (readings, positions, heartbeat, restWatch) = (nil, nil, nil, nil)
+    }
+
     private func clear() async throws {
         isEnding = true
         defer { isEnding = false }
         await writer?.value
         try await database.saveActiveSession(nil)
-        for task in [readings, positions, heartbeat, restWatch] { task?.cancel() }
-        (readings, positions, heartbeat, restWatch) = (nil, nil, nil, nil)
+        stopWork()
         restNotifier.cancel()
         activityController.end()
         session = nil
         unfinished = nil
+        updateSimulatedEffort()
         liveLoad = nil
         lastReading = nil
         load = nil

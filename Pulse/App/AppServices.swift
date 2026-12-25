@@ -59,6 +59,7 @@ final class AppServices {
     }
 
     func stop() async {
+        await workouts.suspend()
         await recorder.stop()
         await provider.disconnect()
         await refresher.stop()
@@ -73,6 +74,8 @@ final class AppServices {
 
     /// Removes everything recorded or derived on this iPhone, including what widgets show.
     func deleteEverything() async throws {
+        // Otherwise a running workout would save itself again.
+        try await workouts.discard()
         await provider.disconnect()
         for device in history.devices { await provider.forget(device.id) }
         try await database.deleteEverything()

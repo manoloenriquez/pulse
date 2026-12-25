@@ -161,3 +161,32 @@ private func segment(
     try await db.importSleep(segments: [], deleting: ["4a", "4b"])
     #expect(try await db.sleepSessions(in: span).count == 9)
 }
+
+@Test func importingAgainKeepsWhatTheUserWrote() async throws {
+    let db = try PulseDatabase.inMemory()
+    var imported = Workout(
+        activity: .indoorRun, start: epoch, end: epoch.addingTimeInterval(1800), timeZoneIdentifier: "UTC",
+        origin: .imported, sourceID: .healthKitMerged, distanceMeters: 5000, externalID: "hk")
+    try await db.commitImport(.init(key: "workouts", anchor: Data([1]), workouts: [imported]))
+    var edited = imported
+    edited.title = "Treadmill"
+    edited.notes = "Felt easy"
+    edited.perceivedExertion = 3
+    try await db.save(workout: edited)
+
+    imported.distanceMeters = 5100
+    try await db.commitImport(.init(key: "workouts", anchor: Data([2]), workouts: [imported]))
+    let stored = try #require(try await db.workout(id: imported.id))
+    #expect(stored.title == "Treadmill")
+    #expect(stored.notes == "Felt easy")
+    #expect(stored.perceivedExertion == 3)
+    #expect(stored.distanceMeters == 5100)
+}
+
+@Test func savingARunningWorkoutDisturbsNoOtherScreen() async throws {
+    let db = try PulseDatabase.inMemory()
+    var events = db.changes().makeAsyncIterator()
+    try await db.saveActiveSession(Data([1]))
+    try await db.setCheckpoint("later", data: Data([1]))
+    #expect(await events.next() == [.settings])
+}
