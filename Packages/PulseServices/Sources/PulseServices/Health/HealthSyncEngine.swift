@@ -60,6 +60,8 @@ public actor HealthSyncEngine {
 
     private func pass(_ report: inout SyncReport, progress: Progress) async {
         let types = source.types
+        // Whatever is imported from here on is already read in full.
+        if types.contains(.workout), (try? await database.checkpoint("health.v1.workout")) == .some(nil) { try? await finishSecondReading() }
         for (index, type) in types.enumerated() {
             do {
                 try checkBudget()
@@ -76,6 +78,58 @@ public actor HealthSyncEngine {
                 report.failed.insert(type)
             }
             await progress(Double(index + 1) / Double(types.count))
+        }
+        guard types.contains(.workout) else { return }
+        do {
+            try await readWorkoutsAgain()
+        } catch HealthSyncError.locked {
+            report.locked = true
+        } catch {
+            if Task.isCancelled || error is CancellationError { report.interrupted = true } else { report.failed.insert(.workout) }
+        }
+    }
+
+    // MARK: Second reading
+
+    /// Earlier versions kept less about a workout than Pulse does now, and Apple Health reports each workout only once.
+    /// So they are read a second time, after everything new, page by page and only for workouts that are still here.
+    private struct SecondReading: Codable {
+        var since: Date
+        var anchor: Data?
+        var isFinished = false
+    }
+    private static let secondReading = "health.v2.workout.again"
+
+    /// The user was asked for more kinds of data, so workouts may now have values they did not have before.
+    public func requestSecondReading() async throws { try await database.setCheckpoint(Self.secondReading, data: nil) }
+
+    private func finishSecondReading() async throws {
+        try await database.setCheckpoint(Self.secondReading, data: JSONEncoder().encode(SecondReading(since: now(), isFinished: true)))
+    }
+
+    private func readWorkoutsAgain() async throws {
+        var cursor: SecondReading
+        if let data = try await database.checkpoint(Self.secondReading) {
+            cursor = try JSONDecoder().decode(SecondReading.self, from: data)
+        } else if let first = try await database.firstHealthWorkout() {
+            cursor = SecondReading(since: first)
+        } else {
+            return try await finishSecondReading()
+        }
+        let timeline = try await database.timeZoneTimeline()
+        while !cursor.isFinished {
+            try checkBudget()
+            let page = try await source.page(for: .workout, since: cursor.since, anchor: cursor.anchor, limit: 50)
+            guard !page.hasMore || cursor.anchor != page.anchor else { throw HealthSyncError.invalidPage }
+            var batch = ImportBatch(key: Self.secondReading, anchor: Data())
+            for record in page.records where record.source.bundle != source.bundleID {
+                try record.append(to: &batch, type: .workout, timeline: timeline)
+            }
+            batch.updatesWorkoutsOnly = true
+            cursor.anchor = page.anchor
+            cursor.isFinished = !page.hasMore
+            batch.anchor = try JSONEncoder().encode(cursor)
+            try await database.commitImport(batch)
         }
     }
 

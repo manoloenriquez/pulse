@@ -30,7 +30,7 @@ and every activity records what matters for that activity.
    asked for more Apple Health types.
 7. **Snow sports.** One analysis for live, finish, trim and detail. Altitude is smoothed over time; highs and lows must be at least
    25 m apart. A descent is a run; stops and small rises do not split it. Between runs a rise is a lift; slower than
-   0.6 m/s along the ground is a climb on foot. A rise across a signal gap still separates runs, but adds no distance, time or speed.
+   1 m/s along the ground is a climb on foot. A rise across a signal gap still separates runs, but adds no distance, time or speed.
    Distance is downhill only, speed is over windows of 3 to 10 s with a plausible limit. `elevationGainMeters` stays nil.
    Stored points remember where a segment begins, so saving loses no breaks. `RouteTrack.Limits` keeps its saved form.
 8. **Steps and cadence** for running, walking and hiking: a `CMPedometer` query over the active intervals at the end. Average cadence is

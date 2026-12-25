@@ -147,10 +147,7 @@ public struct WorkoutSession: Sendable, Hashable, Codable, Identifiable {
         guard phase == .finished, let end else { return nil }
         var workout = Workout(id: id, activity: activity, title: title, start: start, end: end, timeZoneIdentifier: timeZoneIdentifier,
                               pauses: pauses, origin: .tracked, sourceID: sourceID)
-        if track.distance > 0 {
-            workout.distanceMeters = track.distance
-            workout.elevationGainMeters = track.hasAltitude ? track.elevationGain : nil
-        }
+        track.describe(&workout)
         return workout
     }
 

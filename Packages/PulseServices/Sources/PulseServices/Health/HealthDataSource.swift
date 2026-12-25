@@ -60,6 +60,7 @@ public struct HealthWorkout: Sendable {
     public var elevationGainMeters: Double?
     public var averageHeartRate: Double?
     public var maximumHeartRate: Double?
+    public var details: [WorkoutMetric: Double] = [:]
 
     public init(activity: ActivityType) { self.activity = activity }
 }

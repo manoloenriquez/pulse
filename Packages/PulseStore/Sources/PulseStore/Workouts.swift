@@ -33,6 +33,13 @@ extension PulseDatabase {
         }
     }
 
+    /// Start of the oldest workout that came from Apple Health.
+    public func firstHealthWorkout() async throws -> Date? {
+        try await writer.read { db in
+            try Int64.fetchOne(db, sql: "SELECT min(start) FROM workout WHERE origin='imported' AND source LIKE 'healthkit.%'").map(instant)
+        }
+    }
+
     public func deleteWorkout(id: UUID) async throws {
         try await write([.workouts]) { tx in
             try tx.markWorkoutAndMatches("id=?", id.uuidString)

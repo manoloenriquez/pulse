@@ -26,7 +26,7 @@ extension HealthRecord {
                 origin: .imported, sourceID: sourceID, distanceMeters: details.distanceMeters,
                 activeEnergyKilocalories: details.activeEnergyKilocalories,
                 elevationGainMeters: details.elevationGainMeters, averageHeartRate: details.averageHeartRate,
-                maximumHeartRate: details.maximumHeartRate, externalID: external))
+                maximumHeartRate: details.maximumHeartRate, externalID: external, details: details.details))
         default: throw HealthSyncError.invalidPage
         }
     }

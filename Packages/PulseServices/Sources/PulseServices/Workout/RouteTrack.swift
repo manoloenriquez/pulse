@@ -24,6 +24,7 @@ public struct RouteTrack: Sendable, Hashable {
     public private(set) var samples: [Sample] = []
     public private(set) var distance = 0.0
     public private(set) var elevationGain = 0.0
+    public private(set) var elevationLoss = 0.0
     /// False when no point carried an altitude.
     public private(set) var hasAltitude = false
 
@@ -38,6 +39,7 @@ public struct RouteTrack: Sendable, Hashable {
     private var suspects: [RoutePoint] = []
     private var smoothedAltitude: Double?
     private var climbReference: Double?
+    private var fallReference: Double?
 
     struct Limits: Sendable, Hashable, Codable {
         /// Metres per second no one reaches in this activity.
@@ -46,12 +48,8 @@ public struct RouteTrack: Sendable, Hashable {
         var minimumStep: Double
 
         init(activity: ActivityType) {
-            switch activity {
-            case .cycling: (maximumSpeed, minimumStep) = (32, 8)
-            case .golf: (maximumSpeed, minimumStep) = (12, 5)
-            case .walk, .hiking: (maximumSpeed, minimumStep) = (7, 4)
-            default: (maximumSpeed, minimumStep) = (12, 4)
-            }
+            let profile = activity.profile
+            (maximumSpeed, minimumStep) = (profile.maximumSpeed, profile.minimumStep)
         }
     }
 
@@ -66,7 +64,7 @@ public struct RouteTrack: Sendable, Hashable {
         for point in points {
             if let last = samples.last?.point {
                 guard point.timestamp > last.timestamp else { continue }
-                if Self.speed(from: last, to: point) > limits.maximumSpeed { breakSegment() }
+                if point.startsSegment == true || Self.speed(from: last, to: point) > limits.maximumSpeed { breakSegment() }
             }
             while next < pauses.count, pauses[next].end <= point.timestamp {
                 passed += pauses[next].duration
@@ -123,6 +121,7 @@ public struct RouteTrack: Sendable, Hashable {
 
     private mutating func commit(_ point: RoutePoint, activeTime: TimeInterval) {
         var point = point
+        point.startsSegment = nil
         // The precision that is stored, so a restored track equals the original.
         point.timestamp = Date(timeIntervalSince1970: (point.timestamp.timeIntervalSince1970 * 1000).rounded() / 1000)
         point.latitude = (point.latitude * 1e7).rounded() / 1e7
@@ -136,13 +135,14 @@ public struct RouteTrack: Sendable, Hashable {
         samples.append(Sample(point: point, segment: segment, activeTime: (time * 1000).rounded() / 1000, distance: distance, climbed: elevationGain))
     }
 
-    /// Barometer and GPS altitude wander by a metre or two. Only a smoothed rise of three metres counts.
+    /// Barometer and GPS altitude wander by a metre or two. Only a smoothed rise or fall of three metres counts.
     private mutating func climb(_ altitude: Double?, connected: Bool) {
         guard let altitude, altitude.isFinite else { return }
         hasAltitude = true
-        guard connected, let smoothed = smoothedAltitude, let reference = climbReference else {
+        guard connected, let smoothed = smoothedAltitude, let reference = climbReference, let top = fallReference else {
             smoothedAltitude = altitude
             climbReference = altitude
+            fallReference = altitude
             return
         }
         let next = smoothed + (altitude - smoothed) * 0.3
@@ -153,11 +153,24 @@ public struct RouteTrack: Sendable, Hashable {
             elevationGain += next - reference
             climbReference = next
         }
+        if next > top {
+            fallReference = next
+        } else if top - next >= Self.climbThreshold {
+            elevationLoss += top - next
+            fallReference = next
+        }
     }
 
     // MARK: Results
 
-    public var points: [RoutePoint] { samples.map(\.point) }
+    /// To be stored. Each point tells whether it is joined to the one before.
+    public var points: [RoutePoint] {
+        samples.indices.map { index in
+            var point = samples[index].point
+            if index > 0, samples[index].segment != samples[index - 1].segment { point.startsSegment = true }
+            return point
+        }
+    }
 
     /// Consecutive points of each uninterrupted stretch.
     public var segments: [[RoutePoint]] {
