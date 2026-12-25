@@ -2,12 +2,13 @@
 
 Sources last checked: 25 December 2026.
 
-**Nothing on this page has been verified on hardware by this project yet.** The tables say where each
-statement comes from. Use [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) to check your own
+**Almost nothing on this page has been verified on hardware by this project yet.** The one exception so far is a
+first connection to a WHOOP 5.0. The tables say where each statement comes from. Use [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) to check your own
 devices, then update the status here.
 
 | Status | Meaning |
 | --- | --- |
+| First check | Seen once on a real device by the owner. No accuracy, overnight or range test yet. |
 | Documented | The maker or Apple says so. Not tested by us. |
 | Reported by others | Users of other software observed it. Not tested by us. |
 | Not tested | We expect it from the standard, but have no direct evidence. |
@@ -17,7 +18,7 @@ devices, then update the status here.
 
 | Device | Route into Pulse | Heart rate | R-R intervals | Battery | Stored history | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| WHOOP 5.0, firmware 50.43.2.0 | Bluetooth Heart Rate Service | Yes [1][2] | Yes [1][2] | Unknown over the standard service | No | Reported by others |
+| WHOOP 5.0, firmware 50.43.2.0 | Bluetooth Heart Rate Service | Yes [1][2] | Yes [1][2] | Unknown over the standard service | No | First check, 25 December 2026: connects, and Pulse received heartbeat intervals. Firmware still to be confirmed. The rest is reported by others |
 | WHOOP MG, firmware 50.44.1.0 | Bluetooth Heart Rate Service | One report of no packets at all [1] | Same report | Unknown | No | Reported by others |
 | Garmin Forerunner 965, broadcasting | Bluetooth Heart Rate Service | Yes, after turning on Broadcast Heart Rate [4][5] | Probably not. Garmin does not mention it, and users of other models report none [6][7] | Not tested | No | Heart rate documented. R-R not tested |
 | Garmin Forerunner 965, synced | Garmin Connect, then Apple Health | Partly [8] | No source found | No | What Garmin Connect shares | Documented in part |

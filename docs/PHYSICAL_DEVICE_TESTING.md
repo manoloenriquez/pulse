@@ -164,8 +164,8 @@ Use Pass, Fail or Skipped. Write "Fail" when unsure, and say what you saw.
 
 | Date | Test | Device and firmware | iOS | Result | Notes |
 | --- | --- | --- | --- | --- | --- |
-| | 1. First connection | | | | |
-| | 2. Heart rate and R-R | | | | |
+| 2026-12-25 | 1. First connection | WHOOP 5.0, firmware not noted | 27.3.1 | Partly | The band connects. 1a, 1c, 1d and 1e not noted, nor whether the WHOOP app's broadcast setting was needed |
+| 2026-12-25 | 2. Heart rate and R-R | WHOOP 5.0, firmware not noted | 27.3.1 | Partly | 2b passed: heartbeat intervals are listed. Not compared with the watch |
 | | 3. Range and interruptions | | | | |
 | | 4. WHOOP app | | | | |
 | | 5a. Screen locked | | | | |

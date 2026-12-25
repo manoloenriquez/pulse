@@ -10,7 +10,7 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 - [x] Demo generator, separate database
 
 ## Data
-- [~] Bluetooth heart rate sensors (simulated peripheral only, no hardware)
+- [~] Bluetooth heart rate sensors (simulated peripheral; a WHOOP 5.0 connects to an iPhone and sends heartbeat intervals, nothing else checked on hardware)
 - [~] Apple Health import and workout export (fake source only, no device)
 - [x] Manual sleep, corrections, naps
 - [~] Morning HRV

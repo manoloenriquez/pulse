@@ -2,7 +2,8 @@
 
 ## Not verified on hardware
 
-No part of this version has run with a physical sensor, a physical iPhone or real Apple Health data. The Bluetooth
+This version has only had a first check on one iPhone: a WHOOP 5.0 connects and sends heartbeat intervals, and
+Apple Health connects. Accuracy, overnight recording, range and battery use are not tested. The Bluetooth
 code is tested against a simulated peripheral that sends real packet bytes, and Apple Health sync against a fake
 source. Work through [PHYSICAL_DEVICE_TESTING.md](PHYSICAL_DEVICE_TESTING.md) before relying on it.
 

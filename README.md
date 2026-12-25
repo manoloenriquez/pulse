@@ -9,7 +9,7 @@ with your own usual range, shows how every number came about, and keeps everythi
 - **Honest.** Missing data stays missing. Every score lists its inputs, coverage and confidence.
 
 > Pulse is for general wellness. It is not a medical device. It is independent and not affiliated with WHOOP,
-> Garmin or Apple. No hardware has been verified yet; see [device compatibility](docs/DEVICE_COMPATIBILITY.md).
+> Garmin or Apple. Hardware testing has only just begun; see [device compatibility](docs/DEVICE_COMPATIBILITY.md).
 
 <img src="docs/images/today.jpg" width="160" alt="Today with recovery, sleep and strain">
 <img src="docs/images/sleep.jpg" width="160" alt="A night with its stages">
