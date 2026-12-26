@@ -66,10 +66,15 @@ import XCTest
         app.buttons["Hide this recording"].firstMatch.tap()
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(estimate.waitForExistence(timeout: 30))
+        // The scores follow a moment later.
+        func shows(_ text: String, _ identifier: String) -> Bool {
+            app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", identifier, text)).firstMatch.waitForExistence(timeout: 30)
+        }
+        XCTAssertTrue(shows("Estimated from your heart rate", "metric.headline"))
         capture(app, "sleep-estimated")
-        tab(app, "Today")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(shows("About", "today.sleep"))
         capture(app, "today-estimated")
-        tab(app, "Today")
 
         // Removing the estimate as well leaves the night empty.
         let again = XCUIApplication.pulse(demo: true, open: "pulse://metric/sleep")

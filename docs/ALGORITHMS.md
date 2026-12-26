@@ -214,6 +214,9 @@ looks like sleep. It gives times, never stages. `SleepSuggestion` holds it, `Rol
   over eleven minutes. Fewer than 180 minutes give nothing.
 - Calm means at most 1.17 × the lower of the tenth percentile in that window and the usual resting heart rate, if known.
   A stretch ends after more than 25 restless or unrecorded minutes in a row, and needs at least 75% calm minutes.
+- Each edge of a stretch moves inwards to the first calm minute followed by 45 minutes of which 75% are calm, so that a quiet moment
+  after getting up does not count. For the edges, calm also means below the middle between the medians of the stretch and of all
+  other minutes in the window, but at least 1.05 × the median of the stretch.
 - The night is the longest stretch of at least three hours that ends on that calendar day and lies at least half between 10 hours
   before and 3 hours after the usual wake time. Stretches of at least 90 minutes next to it, at most 60 minutes apart and
   beginning within those hours, belong to it. The time between them counts as awake if at least half of it was recorded, and
@@ -225,8 +228,7 @@ looks like sleep. It gives times, never stages. `SleepSuggestion` holds it, `Rol
 - Never ranked. Any source that recorded at least 90 minutes of sleep for that day, however late it arrives, removes it. An entry by
   the user hides it. Time in bed without sleep does not count as a recording. An estimate the user removes does not come back.
 
-`SleepEstimateRuleTests` checks each condition and compares 40 simulated nights: half of all times are within 30 minutes, 90% within
-90. Simulated nights prove the arithmetic, not the accuracy on a person. `SleepEstimateTests` follows one from readings to scores.
+`SleepEstimateRuleTests` checks each condition and compares simulated nights: half of all times are within 20 minutes, 90% within 60. Simulated nights prove the arithmetic, not the accuracy on a person. `SleepEstimateTests` follows one from readings to scores.
 
 ## Stress (`stress/1`)
 

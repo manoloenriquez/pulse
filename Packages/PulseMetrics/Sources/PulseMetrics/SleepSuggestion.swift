@@ -37,6 +37,7 @@ public enum SleepSuggestion {
     /// Shorter calm next to a night is resting, not another part of it.
     private static let shortestPart: TimeInterval = 90 * 60
     private static let longestBreak: TimeInterval = 3600
+    private static let mostly = 0.75
 
     /// - Parameters:
     ///   - buckets: Resolved minute averages covering the night, ascending.
@@ -96,22 +97,39 @@ public enum SleepSuggestion {
         let reference = min(floor, restingHeartRate ?? floor)
         let limit = reference * 1.17
 
-        var result: [DateInterval] = []
-        var start: Date?, lastCalm: Date?, calm = 0, total = 0, totalAtLastCalm = 0
-        func close() {
-            defer { start = nil; lastCalm = nil; calm = 0; total = 0; totalAtLastCalm = 0 }
-            guard let start, let lastCalm, totalAtLastCalm > 0, Double(calm) / Double(totalAtLastCalm) >= 0.75 else { return }
-            result.append(DateInterval(start: start, end: max(start, lastCalm)))
+        let isCalm = smooth.map { $0 <= limit }
+
+        /// A quiet minute now and then after getting up, or before going to bed, is not sleep. Goes inwards to the first calm minute
+        /// that is followed by mostly calm ones for 45 minutes.
+        func edge(from first: Int, to last: Int, below limit: Double) -> Int? {
+            let step = first <= last ? 1 : -1
+            return stride(from: first, through: last, by: step).first { index in
+                guard smooth[index] <= limit else { return false }
+                let next = stride(from: index, through: last, by: step)
+                    .prefix { abs(usable[$0].start.timeIntervalSince(usable[index].start)) < 2700 }
+                return Double(next.count { smooth[$0] <= limit }) >= mostly * Double(next.count)
+            }
         }
-        for (bucket, rate) in zip(usable, smooth) {
+
+        var result: [DateInterval] = []
+        var first: Int?, last = 0
+        func close() {
+            defer { first = nil }
+            guard let begin = first else { return }
+            // Someone calm by day is within the general limit while awake. Then the edges are where the rate crosses the middle
+            // between this stretch and the rest.
+            let asleep = Statistics.median(Array(smooth[begin...last])) ?? limit
+            let awake = Statistics.median(Array(smooth[..<begin] + smooth[(last + 1)...])) ?? .infinity
+            let middle = min(limit, max((asleep + awake) / 2, asleep * 1.05))
+            guard let start = edge(from: begin, to: last, below: middle), let end = edge(from: last, to: start, below: middle), start < end,
+                  Double(isCalm[start...end].count { $0 }) >= mostly * Double(end - start + 1) else { return }
+            result.append(DateInterval(start: usable[start].start, end: usable[end].end))
+        }
+        for index in usable.indices where isCalm[index] {
             // More than 25 restless or unrecorded minutes in a row end the stretch.
-            if let last = lastCalm, bucket.start.timeIntervalSince(last) > 1500 { close() }
-            if start != nil { total += 1 }
-            guard rate <= limit else { continue }
-            if start == nil { start = bucket.start; total = 1 }
-            calm += 1
-            lastCalm = bucket.end
-            totalAtLastCalm = total
+            if first != nil, usable[index].start.timeIntervalSince(usable[last].end) > 1500 { close() }
+            if first == nil { first = index }
+            last = index
         }
         close()
         return result

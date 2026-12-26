@@ -86,8 +86,8 @@ struct SleepEstimateRuleTests {
             errors += [abs(guess.interval.start.timeIntervalSince(night.start)) / 60, abs(guess.interval.end.timeIntervalSince(night.end)) / 60]
         }
         #expect(errors.count >= nights.count * 2 * 7 / 10, "\(errors.count / 2) of \(nights.count)")
-        #expect(errors.sorted()[errors.count / 2] < 30)
-        #expect(errors.sorted()[errors.count * 9 / 10] < 90, "\(errors.sorted().suffix(8))")
+        #expect(errors.sorted()[errors.count / 2] < 20)
+        #expect(errors.sorted()[errors.count * 9 / 10] < 60, "\(errors.sorted().suffix(8))")
     }
 }
 
