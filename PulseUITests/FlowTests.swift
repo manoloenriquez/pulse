@@ -56,6 +56,31 @@ import XCTest
         XCTAssertEqual(bpm.count, 0)
     }
 
+    func testANightWithoutARecordingIsEstimatedAndSaysSo() {
+        let app = XCUIApplication.pulse(demo: true, open: "pulse://metric/sleep")
+        let edit = app.buttons["sleep.edit"], estimate = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Pulse estimated this night")).firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 90))
+        XCTAssertFalse(estimate.exists)
+        // The demo's sensor recorded both heart rate and sleep. Without its sleep, the heart rate is still there.
+        edit.tap()
+        app.buttons["Hide this recording"].firstMatch.tap()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(estimate.waitForExistence(timeout: 30))
+        capture(app, "sleep-estimated")
+        tab(app, "Today")
+        capture(app, "today-estimated")
+        tab(app, "Today")
+
+        // Removing the estimate as well leaves the night empty.
+        let again = XCUIApplication.pulse(demo: true, open: "pulse://metric/sleep")
+        XCTAssertTrue(edit.waitForExistence(timeout: 90))
+        edit.tap()
+        XCTAssertTrue(again.buttons["Remove this estimate"].waitForExistence(timeout: 5))
+        again.buttons["Remove this estimate"].firstMatch.tap()
+        again.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(again.buttons["Add sleep"].waitForExistence(timeout: 30))
+    }
+
     func testSleepIsKeptAcrossRelaunchAndDeletedWithEverythingElse() {
         var app = firstLaunch()
         app.terminate()

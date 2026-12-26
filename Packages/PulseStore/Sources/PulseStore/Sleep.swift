@@ -14,6 +14,13 @@ extension PulseDatabase {
 
     public func deleteSleep(id: UUID) async throws {
         try await write([.sleep]) { tx in
+            let session: SleepSession? = try tx.db.records("SELECT payload FROM sleep_session WHERE id=?", [id.uuidString]).first
+            if let session, session.isEstimated {
+                // Otherwise the next calculation would bring it back.
+                let day = try tx.db.timeline().calendarDay(for: session.end), key = SettingKey.dismissedEstimates
+                let days = Set(try tx.db.setting(key)).union([day.ordinal]).sorted()
+                try tx.db.execute(sql: "INSERT OR REPLACE INTO settings VALUES(?,?)", arguments: [key.name, try json(days)])
+            }
             try tx.markSleep(id.uuidString)
             try tx.db.execute(sql: "DELETE FROM sleep_session WHERE id=?", arguments: [id.uuidString])
         }
@@ -35,6 +42,42 @@ extension PulseDatabase {
         }
     }
 
+    /// Keeps the estimate of one night up to date. `nil` means there is none now, which leaves an earlier one in place: readings
+    /// that end after waking say nothing against it. Only sleep that was measured or entered takes it away, and the user.
+    public func update(estimate: SleepSession?, for day: LocalDay) async throws {
+        try await write([.sleep]) { tx in
+            let id = estimateID(day), db = tx.db
+            let stored: SleepSession? = try db.records("SELECT payload FROM sleep_session WHERE id=?", [id.uuidString]).first
+            tx.domains = []
+            guard estimate != nil || stored != nil else { return }
+            let priority = try db.setting(.sourcePriority), calendar = try db.timeline()
+            // Everything that could be this night, wherever it was recorded.
+            let around = DateInterval(start: calendar.calendarStart(of: day - 1), end: calendar.calendarStart(of: day + 2))
+            let others = try db.sleep(around, ending: false).filter { session in
+                !session.isEstimated && !session.isNap && priority.allows(session)
+                    && (session.asleepDuration ?? 0) >= DayStarts.shortestNight
+                    && (calendar.calendarDay(for: session.end) == day || (estimate ?? stored).map { $0.interval.overlaps(session) } == true)
+            }
+            if !others.isEmpty {
+                // An own entry hides the estimate as long as it exists. Anything else replaces it.
+                guard stored != nil, others.contains(where: { !$0.isUserEdited }) else { return }
+                tx.domains = [.sleep]
+                try tx.markSleep(id.uuidString)
+                try db.execute(sql: "DELETE FROM sleep_session WHERE id=?", arguments: [id.uuidString])
+                return
+            }
+            guard var session = estimate, priority.allows(session), !(try db.setting(.dismissedEstimates).contains(day.ordinal)) else { return }
+            session = SleepSession(id: id, start: session.start, end: session.end, origin: .imported, sourceID: .estimatedSleep,
+                                   timeZoneIdentifier: session.timeZoneIdentifier, stages: session.stages, externalID: session.externalID)
+            // Every new reading moves the times a little. Not worth calculating two days again for.
+            if let stored, stored.externalID == session.externalID, abs(stored.start.timeIntervalSince(session.start)) < 300,
+               abs(stored.end.timeIntervalSince(session.end)) < 300,
+               abs((stored.asleepDuration ?? 0) - (session.asleepDuration ?? 0)) < 300 { return }
+            tx.domains = [.sleep]
+            try tx.saveSleep(session, generated: true)
+        }
+    }
+
     /// Asleep stages only. Manual entries without stages contribute their full interval.
     public func sleepIntervals(overlapping interval: DateInterval) async throws -> [DateInterval] {
         try await writer.read { db in
@@ -46,6 +89,17 @@ extension PulseDatabase {
             }.filter { $0.end > interval.start && $0.start < interval.end }.sorted { $0.start < $1.start }
         }
     }
+}
+
+extension SettingKey where Value == [Int] {
+    /// Days whose estimated night the user removed.
+    static let dismissedEstimates = Self("sleep.dismissedEstimates", defaultValue: [])
+}
+
+private func estimateID(_ day: LocalDay) -> UUID { stableID("pulse.sleep\u{0}\(day.ordinal)") }
+
+private extension DateInterval {
+    func overlaps(_ session: SleepSession) -> Bool { session.start < end && session.end > start }
 }
 
 extension Database {
@@ -73,7 +127,7 @@ extension Database {
         var range = DateInterval(start: interval.start.addingTimeInterval(-0.001), end: interval.end)
         var sessions: [SleepSession]
         repeat {
-            sessions = try sleep(range, ending: false).filter { !priority.disabled.contains($0.sourceID) }
+            sessions = try sleep(range, ending: false).filter(priority.allows)
             let start = min(range.start, sessions.first?.start ?? range.start)
             let end = max(range.end, sessions.map(\.end).max() ?? range.end)
             if start == range.start && end == range.end { break }
@@ -82,7 +136,11 @@ extension Database {
         let ranks = try sleepRanks(priority, sessions.map { $0.sourceID.rawValue })
         // Without a stated preference, a source that measured stages beats one that did not.
         let prefersStages = priority.sleepOrder == nil
-        return clusters(sessions, gap: nil).flatMap { group -> [SleepSession] in
+        return clusters(sessions, gap: nil).flatMap { cluster -> [SleepSession] in
+            // Never ranked: an estimate only counts where nothing else recorded sleep. Time in bed alone is not sleep.
+            let measured = cluster.filter { !$0.isEstimated }
+            if measured.count < cluster.count, !measured.contains(where: { $0.asleepDuration != nil }) { return cluster.filter(\.isEstimated) }
+            let group = measured
             func key(_ session: SleepSession) -> (Int, Int, Int) {
                 (session.isUserEdited ? 0 : 1, session.hasStages || !prefersStages ? 0 : 1, ranks[session.sourceID.rawValue] ?? .max)
             }
@@ -111,13 +169,16 @@ private func clusters<T: Span>(_ sorted: [T], gap: TimeInterval?) -> [[T]] {
     return result
 }
 
-private func buildSession(_ segments: [SleepSegment]) -> SleepSession? {
-    guard let first = segments.first, let end = segments.map(\.end).max() else { return nil }
-    let digest = SHA256.hash(data: Data((first.sourceID.rawValue + "\u{0}" + first.externalID).utf8))
-    var bytes = Array(digest.prefix(16))
+private func stableID(_ text: String) -> UUID {
+    var bytes = Array(SHA256.hash(data: Data(text.utf8)).prefix(16))
     bytes[6] = (bytes[6] & 15) | 0x80
     bytes[8] = (bytes[8] & 63) | 0x80
-    let id = bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+    return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+}
+
+private func buildSession(_ segments: [SleepSegment]) -> SleepSession? {
+    guard let first = segments.first, let end = segments.map(\.end).max() else { return nil }
+    let id = stableID(first.sourceID.rawValue + "\u{0}" + first.externalID)
     // Bed envelopes are metadata. Only one physiological stage may cover an instant.
     let beds = segments.filter { $0.stage == .inBed }
     let asleep = segments.filter { $0.stage.isAsleep }

@@ -17,7 +17,7 @@ public struct DayStarts: Hashable, Sendable, Codable {
     }
 
     /// Shorter sleep is dozing off, not the end of a day.
-    static let shortestNight: TimeInterval = 90 * 60
+    public static let shortestNight: TimeInterval = 90 * 60
     /// Awake for no longer than this between two stretches of sleep is still the same night.
     static let longestBreak: TimeInterval = 2 * 3600
 

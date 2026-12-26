@@ -159,7 +159,8 @@ private struct ScoresOverview: View {
 
     private func sleepColumn(_ summary: DailySummary?) -> some View {
         let sleep = summary?.sleep.value
-        let note = sleep.map { "\(MetricFormatter.duration(minutes: $0.asleepMinutes)) of \(MetricFormatter.duration(minutes: $0.needMinutes))" }
+        let about = summary?.valueSources[.sleepDuration] == .estimatedSleep ? "About " : ""
+        let note = sleep.map { "\(about)\(MetricFormatter.duration(minutes: $0.asleepMinutes)) of \(MetricFormatter.duration(minutes: $0.needMinutes))" }
         return NavigationLink(value: Route.metric(.sleep, day: linkDay)) {
             ScoreLine(title: "Sleep", value: sleep?.score, color: Palette.sleep, band: nil, note: note ?? "Not recorded. Tap to add")
         }

@@ -80,7 +80,9 @@ final class HistoryStore {
             .flatMap { summary in summary.values[metric].map { (summary.day, $0) } }
     }
 
-    func sourceName(_ id: SourceID) -> String { sources[id]?.name ?? sources[id]?.kind.title ?? "Unknown source" }
+    func sourceName(_ id: SourceID) -> String {
+        id == .estimatedSleep ? "Estimated by Pulse" : sources[id]?.name ?? sources[id]?.kind.title ?? "Unknown source"
+    }
 
     /// Makes sure `range` is available from `summary(for:)`.
     func ensure(_ range: DayRange) async {

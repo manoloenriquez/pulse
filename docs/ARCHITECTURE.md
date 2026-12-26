@@ -80,6 +80,9 @@ PulseWatch.app ────── runs a workout on the watch and mirrors it. Us
 19. **The watch owns its workout.** The session runs on the watch and is mirrored with HealthKit; there is no other background
     technique. One side keeps the record: the iPhone if it takes part, otherwise Apple Health. `LinkedWearableProvider` presents the
     watch as one more live source, behind a Bluetooth sensor that is already sending.
+20. **An estimated night is a source of its own, below all others.** `RollupCoordinator` writes at most one session per wake day under
+    `pulse.sleep`. It is stored as an import, so older versions can still open the database. Source selection skips it as soon as
+    anything else has sleep there, so nothing that arrives later has to wait for the next calculation.
 
 ## Package API contracts
 

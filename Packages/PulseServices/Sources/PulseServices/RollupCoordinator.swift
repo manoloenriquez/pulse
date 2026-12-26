@@ -16,6 +16,7 @@ public actor RollupCoordinator {
     private var isRunning = false
     private var needsAnotherPass = false
     private var isStopped = false
+    private var seenAwake: Date?
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     public init(database: PulseDatabase, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -25,7 +26,9 @@ public actor RollupCoordinator {
 
     /// Recomputes everything that is out of date, plus today.
     /// Overlapping calls are folded into one extra pass instead of running twice.
-    public func refresh(progress: (@Sendable (Double) -> Void)? = nil) async throws {
+    /// - Parameter seenAwake: Now, when the user is looking at the app. Says that the night is over before the heart rate does.
+    public func refresh(seenAwake: Date? = nil, progress: (@Sendable (Double) -> Void)? = nil) async throws {
+        self.seenAwake = seenAwake ?? self.seenAwake
         guard !isStopped else { throw CancellationError() }
         guard !isRunning else { needsAnotherPass = true; return }
         isRunning = true
@@ -56,6 +59,7 @@ public actor RollupCoordinator {
     private func pass(progress: (@Sendable (Double) -> Void)?) async throws {
         try await database.adoptDayStarts()
         let moment = now()
+        try await estimateNights(moment)
         // In this order: a night that arrives in between moves the days, and then the days marked here are refused below.
         let marked = try await database.dirtyDays()
         let timeline = try await database.dayTimeline()
@@ -118,6 +122,40 @@ public actor RollupCoordinator {
             loadedThrough = day
             progress?(Double(index + 1) / Double(days.count))
         }
+    }
+
+    // MARK: Nights without a source
+
+    private static let lookedBack = SettingKey("sleep.estimatesLookedBack", defaultValue: false)
+    /// Older nights are left as they are. Late readings, such as from a watch that was out of reach, still count.
+    private static let estimatedDays = 7
+
+    /// Works out from heart rate the nights that nothing else recorded.
+    private func estimateNights(_ moment: Date) async throws {
+        let profile = try await database.setting(.profile), priority = try await database.setting(.sourcePriority)
+        guard !priority.disabled.contains(.estimatedSleep) else { return }
+        let calendar = try await database.timeZoneTimeline(), today = calendar.day(for: moment)
+        let recent = DayRange(endingAt: today, count: Self.estimatedDays)
+        // Once for the nights from before this existed. After that only where something changed, and today, which may just have ended.
+        let looksBack = try await !database.setting(Self.lookedBack)
+        let changed = Set(try await database.dirtyDays().filter { !$0.isDependent }.flatMap { [$0.day, $0.day + 1] })
+        for day in recent.days where looksBack || day == today || changed.contains(day) {
+            try Task.checkCancellation()
+            if isStopped { throw CancellationError() }
+            let window = SleepSuggestion.Window(day: day, timeline: calendar, usualWakeMinutes: profile.typicalWakeMinutes)
+            guard moment >= window.earliest else { continue }
+            let readings = DateInterval(start: window.readings.start, end: max(window.readings.start, min(window.readings.end, moment)))
+            let buckets = try await database.heartRateMinutes(in: readings, priority: priority, singleSource: true)
+            let known = try await database.lastSummary(before: day)?.baselines[.restingHeartRate]?.center
+            let estimate = SleepSuggestion.estimate(buckets: buckets, restingHeartRate: known ?? profile.manualRestingHeartRate, window: window,
+                                                    seenAwake: day == today ? seenAwake : nil)
+            try await database.update(estimate: estimate.map {
+                SleepSession(start: $0.interval.start, end: $0.interval.end, origin: .imported, sourceID: .estimatedSleep,
+                             timeZoneIdentifier: calendar.timeZone(at: $0.interval.end).identifier, stages: $0.stages,
+                             externalID: buckets.first?.sourceID.rawValue)
+            }, for: day)
+        }
+        if looksBack { try await database.setSetting(Self.lookedBack, true) }
     }
 
     /// Gathers one day's measurements, resolving overlapping sources first.

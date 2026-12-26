@@ -148,7 +148,9 @@ final class AppModel {
         await services.history.refreshClock()
         clockChecks += 1
         await services.health.sync()
-        try? await services.coordinator.refresh()
+        // Also called when the day ends while the iPhone is locked. That says nothing about being awake.
+        let isInUse = UIApplication.shared.applicationState == .active
+        try? await services.coordinator.refresh(seenAwake: isInUse ? services.now() : nil)
         await notifications.reschedule(history: services.history)
     }
 

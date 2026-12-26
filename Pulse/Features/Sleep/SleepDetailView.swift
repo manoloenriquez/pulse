@@ -24,7 +24,7 @@ struct SleepDetailView: View {
         let summary = history.summary(for: day)
         let sleep = summary?.sleep ?? .unavailable(day == history.today ? .notYet : .noData)
         DetailScreen(title: "Sleep", day: $day) {
-            if let night = sleep.value { hero(night) } else { missing(sleep.reason) }
+            if let night = sleep.value { hero(night, isEstimated: summary?.valueSources[.sleepDuration] == .estimatedSleep) } else { missing(sleep.reason) }
             if let main { stages(main) }
             if let night = sleep.value { numbers(night, summary) }
             if !overnight.isEmpty { overnightSection(summary) }
@@ -45,7 +45,7 @@ struct SleepDetailView: View {
 
     // MARK: - Sections
 
-    private func hero(_ night: SleepSummary) -> some View {
+    private func hero(_ night: SleepSummary, isEstimated: Bool) -> some View {
         VStack(alignment: .leading, spacing: Space.m) {
             MetricText(value: MetricFormatter.duration(minutes: night.asleepMinutes), style: .largeTitle)
             GeometryReader { proxy in
@@ -57,14 +57,14 @@ struct SleepDetailView: View {
             .accessibilityHidden(true)
             Text("\(Int((night.sufficiency * 100).rounded()))% of the \(MetricFormatter.duration(minutes: night.needMinutes)) you needed")
                 .font(.subheadline).foregroundStyle(Palette.textPrimary)
-            Text(meaning(night)).font(.body).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+            Text(meaning(night, isEstimated: isEstimated)).font(.body).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("metric.headline")
     }
 
-    private func meaning(_ night: SleepSummary) -> String {
-        let origin = night.origin == .manual ? "Based on the times you entered. " : ""
+    private func meaning(_ night: SleepSummary, isEstimated: Bool) -> String {
+        let origin = isEstimated ? "Estimated from your heart rate. " : night.origin == .manual ? "Based on the times you entered. " : ""
         if night.sufficiency >= 0.97 { return origin + "You covered what you needed." }
         let short = MetricFormatter.duration(minutes: night.needMinutes - night.asleepMinutes)
         return origin + "You were \(short) short. Your need includes recent sleep debt and yesterday's strain."
@@ -72,7 +72,7 @@ struct SleepDetailView: View {
 
     @ViewBuilder private func missing(_ reason: UnavailableReason?) -> some View {
         EmptyState(symbol: "moon", title: "No sleep recorded",
-                   message: reason == .notYet ? "Nothing has arrived for last night yet. You can add it yourself in a few seconds."
+                   message: reason == .notYet ? "Nothing has arrived for last night yet. If a sensor recorded your heart rate all night, Pulse estimates your sleep once you are up. You can also add it yourself."
                        : "No source recorded this night. You can add it yourself.",
                    actionTitle: "Add sleep") { editor = .add }
     }
@@ -87,6 +87,9 @@ struct SleepDetailView: View {
     }
 
     private func sourceLine(_ session: SleepSession) -> String {
+        if session.isEstimated {
+            return "Pulse estimated this night from your heart rate because no source has recorded your sleep. Lying still can count as sleep, so correct the times if they are off."
+        }
         let source = session.origin == .manual ? "Entered by you" : "Recorded by \(history.sourceName(session.sourceID))"
         return session.hasStages ? "\(source). Stages from wearables are estimates." : "\(source). It did not record sleep stages."
     }

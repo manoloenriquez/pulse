@@ -146,6 +146,10 @@ extension PulseDatabase {
                     try tx.markRows("SELECT \(fields) FROM \(table) WHERE source=?", [source])
                     try tx.db.execute(sql: "DELETE FROM \(table) WHERE source=?", arguments: [source])
                 }
+                // Nights estimated from this heart rate go with it.
+                let estimates = "source=? AND json_extract(payload,'$.externalID')=?", arguments: StatementArguments = [SourceID.estimatedSleep.rawValue, source]
+                try tx.markRows("SELECT start,end FROM sleep_session WHERE \(estimates)", arguments)
+                try tx.db.execute(sql: "DELETE FROM sleep_session WHERE \(estimates)", arguments: arguments)
                 try tx.db.execute(sql: "DELETE FROM sources WHERE id=?", arguments: [source])
             }
         }

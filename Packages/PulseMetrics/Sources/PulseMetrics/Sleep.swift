@@ -104,9 +104,10 @@ public enum SleepModel {
         else { meta.limitations.append("Consistency needs five nights in the past two weeks.") }
         if debt.missingNights > 0 { meta.limitations.append("Sleep debt skips \(debt.missingNights) missing nights.") }
         if main.origin == .manual { meta.limitations.append("Sleep duration uses your entry.") }
+        if main.isEstimated { meta.limitations.append("Sleep times are estimated from heart rate. Lying still while awake can count as sleep.") }
         result.score = 100 * clamp(weighted / weight)
         meta.coverage = weight
-        meta.confidence = min(confidence(weight), main.origin == .manual ? .low : debt.missingNights > 0 ? .medium : .high)
+        meta.confidence = min(confidence(weight), main.origin == .manual || main.isEstimated ? .low : debt.missingNights > 0 ? .medium : .high)
         return .available(result, meta)
     }
 }

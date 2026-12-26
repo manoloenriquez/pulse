@@ -31,8 +31,10 @@ Ski runs, step counts and imported files were tested with generated recordings o
 - A new day begins with the night's sleep, so it appears only when the sleep has reached Pulse. Without any, the old day ends three
   hours before your usual wake time. If you are still awake then, what you do counts for the new day until the sleep arrives.
 - A night in two parts begins with the first, but its duration and score come from the longer part.
-- Pulse does not detect sleep on its own. With a Bluetooth sensor alone it suggests a night from calm heart rate, and
-  you confirm it. Sleep stages come only from sources that measured them.
+- When nothing else recorded a night, Pulse estimates it from calm heart rate. That needs a sensor that records all night, from
+  before falling asleep until after waking. It has no stages, counts lying still as sleep, and has only been checked with simulated
+  nights. If part of the night is missing, Pulse only suggests times and you confirm them. Naps are never estimated.
+- Without any other source, the new day appears about half an hour after waking, or as soon as you open Pulse.
 - Without a measured maximum heart rate, zones rest on an age formula that is often off by ten beats.
 - Calories come only from Apple Health.
 - With limited storage of detailed readings, an old day that is calculated again, for example after a profile change,

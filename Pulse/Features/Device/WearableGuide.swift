@@ -27,7 +27,7 @@ struct WearableGuide: Identifiable {
         WearableGuide(kind: .whoop,
                       health: "In the WHOOP app, turn on the Apple Health connection to share what WHOOP offers there.",
                       live: "Turn on heart rate broadcast in the WHOOP app, close that app, then search for the band under Sensor in Pulse.",
-                      note: "A band that broadcasts also sends heartbeat intervals, so Pulse can measure HRV itself while you sleep."),
+                      note: "A band that broadcasts also sends heartbeat intervals, so Pulse can measure HRV itself while you sleep and estimate the night if WHOOP does not share it. Users report that shared sleep can arrive late and without stages."),
         WearableGuide(kind: .oura,
                       health: "In the Oura app, turn on Apple Health. Oura shares sleep, heart rate, workouts and more.",
                       live: "The ring does not broadcast. Pair a chest strap or a watch with Pulse for live heart rate."),

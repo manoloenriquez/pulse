@@ -76,9 +76,10 @@ struct SleepEditorView: View {
                 }
                 if let original {
                     Section {
-                        Button(original.isUserEdited || original.origin == .manual ? "Delete this entry" : "Hide this recording", role: .destructive) { confirmsDelete = true }
+                        Button(original.isEstimated ? "Remove this estimate" : original.isUserEdited || original.origin == .manual ? "Delete this entry" : "Hide this recording", role: .destructive) { confirmsDelete = true }
                     } footer: {
-                        Text(original.origin == .imported && !original.isUserEdited
+                        Text(original.isEstimated ? "Saving replaces the estimate. If another source records this night later, your version stays."
+                            : original.origin == .imported && !original.isUserEdited
                             ? "Saving replaces the recording from \(history.sourceName(original.sourceID)) in Pulse. The original stays in Apple Health."
                             : "If another device recorded this night, its version returns after you delete yours.")
                     }
@@ -140,8 +141,8 @@ struct SleepEditorView: View {
 
     private func suggest() async {
         guard let services else { return }
-        let morning = history.timeline.calendarStart(of: day)
-        let window = DateInterval(start: morning.addingTimeInterval(-6 * 3600), end: min(morning.addingTimeInterval(14 * 3600), max(history.currentDate, morning)))
+        let readings = SleepSuggestion.Window(day: day, timeline: history.timeline, usualWakeMinutes: history.profile.typicalWakeMinutes).readings
+        let window = DateInterval(start: readings.start, end: max(readings.start, min(readings.end, history.currentDate)))
         guard let buckets = try? await services.database.heartRateMinutes(in: window, priority: history.priority, singleSource: true) else { return }
         suggestion = SleepSuggestion.night(buckets: buckets, restingHeartRate: history.summary(for: day)?.baselines[.restingHeartRate]?.center)
     }

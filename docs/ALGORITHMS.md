@@ -196,7 +196,7 @@ one zone identifier, so mid-session changes of region cannot be reconstructed.
   100 × exp(−(S/85)²). At 15, 30, 45, 60 and 90 minutes this gives about 97, 88, 76, 61 and 33.
 - Efficiency = asleep / known time in bed, capped at 1. Score is 100 times the weighted mean of sufficiency
   (0.70), consistency / 100 (0.15) and efficiency (0.15), omitting unavailable terms. Coverage is present weight.
-  Confidence is capped at low for manual entries and medium when some nights are missing.
+  Confidence is capped at low for manual entries and estimated nights, and medium when some nights are missing.
 - Suggested bedtime subtracts need plus an awake-time buffer from the chosen wake instant. For the last
   14 available positive efficiencies before that instant, use median e and buffer min(90, need × (1/e − 1))
   minutes. Without efficiency use 15 minutes. This proxy includes awakenings and cannot isolate sleep latency.
@@ -204,6 +204,29 @@ one zone identifier, so mid-session changes of region cannot be reconstructed.
 `sleepNeedDebtAndBedtime` checks a two-day gap, a nap, an independent target and both buffers.
 `consistencyAcrossMidnightAndTravel` uses alternating clock times 15 minutes either side of midnight across zones.
 `napOnlyAndInBedOnly` protects missing duration.
+
+### Nights estimated from heart rate (`sleep-estimate/1`)
+
+Only for a night that no source recorded as sleep. A reasoned rule, not a validated method: calm heart rate while lying awake
+looks like sleep. It gives times, never stages. `SleepSuggestion` holds it, `RollupCoordinator` applies it.
+
+- Take minute averages of one source from 13 hours before to 9 hours after the usual wake time (default 07:00). Smooth with a median
+  over eleven minutes. Fewer than 180 minutes give nothing.
+- Calm means at most 1.17 × the lower of the tenth percentile in that window and the usual resting heart rate, if known.
+  A stretch ends after more than 25 restless or unrecorded minutes in a row, and needs at least 75% calm minutes.
+- The night is the longest stretch of at least three hours that ends on that calendar day and lies at least half between 10 hours
+  before and 3 hours after the usual wake time. Stretches of at least 90 minutes next to it, at most 60 minutes apart and
+  beginning within those hours, belong to it. The time between them counts as awake if at least half of it was recorded, and
+  otherwise as unknown, neither asleep nor awake.
+- Used without asking only if at least 5 of the 30 minutes before it and 30 of the 60 minutes after it were recorded, so that
+  falling asleep and waking up were both seen, and at least 75% of the night itself. Having the app open from 5 minutes before to
+  60 minutes after its end replaces the 30 minutes. If one of these is missing, the longest stretch is only offered under Add sleep.
+- Looked for in the last seven days, not before three hours ahead of the usual wake time, and replaced when it moves by five minutes or more.
+- Never ranked. Any source that recorded at least 90 minutes of sleep for that day, however late it arrives, removes it. An entry by
+  the user hides it. Time in bed without sleep does not count as a recording. An estimate the user removes does not come back.
+
+`SleepEstimateRuleTests` checks each condition and compares 40 simulated nights: half of all times are within 30 minutes, 90% within
+90. Simulated nights prove the arithmetic, not the accuracy on a person. `SleepEstimateTests` follows one from readings to scores.
 
 ## Stress (`stress/1`)
 

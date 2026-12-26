@@ -75,6 +75,7 @@ public struct SleepSession: Hashable, Sendable, Codable, Identifiable {
     public var reportedAwakeMinutes: Double?
     /// A user-edited session replaces every imported session it overlaps, including later re-imports.
     public var isUserEdited: Bool
+    /// The sample this came from. For an estimated night, the source of its heart rate.
     public var externalID: String?
 
     public init(id: UUID = UUID(), start: Date, end: Date, isNap: Bool = false, origin: SleepOrigin,
@@ -96,6 +97,8 @@ public struct SleepSession: Hashable, Sendable, Codable, Identifiable {
     }
 
     public var interval: DateInterval { DateInterval(start: start, end: max(start, end)) }
+    /// Worked out by Pulse from heart rate. Stored as an import, which every version of Pulse can read.
+    public var isEstimated: Bool { sourceID == .estimatedSleep }
     public var hasStages: Bool { stages.contains { $0.stage.isStaged } }
 
     /// `nil` when the source recorded only time in bed: being in bed is not evidence of sleep.

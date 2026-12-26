@@ -61,7 +61,7 @@ public struct TimeZoneTimeline: Sendable, Hashable, Codable {
     public func calendarStart(of day: LocalDay) -> Date { instant(of: day, minutes: 0) }
 
     /// The first instant at which the local calendar and clock had reached this time on `day`.
-    func instant(of day: LocalDay, minutes: Int) -> Date {
+    public func instant(of day: LocalDay, minutes: Int) -> Date {
         func local(_ zone: TimeZone) -> Date {
             let midnight = day.start(in: zone)
             guard minutes > 0 else { return midnight }

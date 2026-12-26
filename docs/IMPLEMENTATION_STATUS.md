@@ -16,6 +16,7 @@ Working checklist. `[x]` built and covered by a check that ran, `[~]` built but 
 - [~] Wearable brands from Apple Health, with names and ranks (bundle identifiers from the App Store catalogue; no brand's data seen yet besides the owner's)
 - [~] Workout files: FIT, TCX, GPX, ZIP (generated recordings only, no file from a real device)
 - [x] Manual sleep, corrections, naps
+- [~] Nights estimated from heart rate when nothing else recorded them (simulated nights only)
 - [~] Morning HRV
 
 ## Screens

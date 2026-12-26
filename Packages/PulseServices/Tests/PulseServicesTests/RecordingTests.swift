@@ -100,7 +100,7 @@ import Testing
         let refresher = SummaryRefresher(database: database, coordinator: RollupCoordinator(database: database),
                                          streamingInterval: .seconds(600), editDelay: .milliseconds(10))
         await refresher.start()
-        let today = LocalDay(Date(), in: .gmt)
+        let today = try await database.dayTimeline().day(for: Date())
         try await database.upsert(source: .manual)
         _ = try await database.insert(heartRate: [HeartRateSample(timestamp: Date(), bpm: 60, sourceID: .manual, origin: .liveBluetooth)])
         try await Task.sleep(for: .milliseconds(200))

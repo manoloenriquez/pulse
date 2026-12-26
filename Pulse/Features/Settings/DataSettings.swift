@@ -120,6 +120,11 @@ struct SourceSettingsView: View {
                 Text("Turn off a source to ignore its data in every calculation. Nothing is deleted.")
             }
             Section {
+                Toggle("Estimate sleep from heart rate", isOn: enabled(.estimatedSleep)).accessibilityIdentifier("sources.estimateSleep")
+            } footer: {
+                Text("For nights that no source recorded as sleep. It needs a sensor that measures heart rate all night, and gives no sleep stages.")
+            }
+            Section {
                 NavigationLink { PriorityEditor(title: "Sleep", kind: nil) } label: { LabeledContent("Sleep", value: preferred(nil)) }
                 ForEach(Self.kinds, id: \.0) { kind, title in
                     NavigationLink { PriorityEditor(title: title, kind: kind) } label: {

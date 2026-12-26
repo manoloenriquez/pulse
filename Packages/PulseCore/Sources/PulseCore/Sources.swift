@@ -10,6 +10,8 @@ public struct SourceID: Hashable, Sendable, Codable, RawRepresentable, CustomStr
     public static let manual = SourceID("manual")
     /// Values Pulse derived itself.
     public static let derived = SourceID("pulse.derived")
+    /// Nights Pulse worked out from heart rate because nothing else recorded them.
+    public static let estimatedSleep = SourceID("pulse.sleep")
     /// Apple Health totals that HealthKit already merged across devices.
     public static let healthKitMerged = SourceID("healthkit.merged")
     /// Workout files of one brand.
@@ -166,6 +168,11 @@ public struct SourcePriority: Sendable, Hashable, Codable {
         self.overrides = overrides
         self.sleepOrder = sleepOrder
         self.disabled = disabled
+    }
+
+    /// An estimated night also needs the heart rate it came from.
+    public func allows(_ session: SleepSession) -> Bool {
+        !disabled.contains(session.sourceID) && !(session.isEstimated && session.externalID.map { disabled.contains(SourceID($0)) } == true)
     }
 
     /// The order the user set for a measurement, or for sleep when `kind` is `nil`.
