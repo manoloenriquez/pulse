@@ -139,23 +139,25 @@ public actor RollupCoordinator {
         // Once for the nights from before this existed. After that only where something changed, and today, which may just have ended.
         let looksBack = try await !database.setting(Self.lookedBack)
         let changed = Set(try await database.dirtyDays().filter { !$0.isDependent }.flatMap { [$0.day, $0.day + 1] })
+        var wasRefused = false
         for day in recent.days where looksBack || day == today || changed.contains(day) {
             try Task.checkCancellation()
             if isStopped { throw CancellationError() }
             let window = SleepSuggestion.Window(day: day, timeline: calendar, usualWakeMinutes: profile.typicalWakeMinutes)
             guard moment >= window.earliest else { continue }
+            let revision = try await database.revision()
             let readings = DateInterval(start: window.readings.start, end: max(window.readings.start, min(window.readings.end, moment)))
             let buckets = try await database.heartRateMinutes(in: readings, priority: priority, singleSource: true)
             let known = try await database.lastSummary(before: day)?.baselines[.restingHeartRate]?.center
-            let estimate = SleepSuggestion.estimate(buckets: buckets, restingHeartRate: known ?? profile.manualRestingHeartRate, window: window,
-                                                    seenAwake: day == today ? seenAwake : nil)
-            try await database.update(estimate: estimate.map {
-                SleepSession(start: $0.interval.start, end: $0.interval.end, origin: .imported, sourceID: .estimatedSleep,
-                             timeZoneIdentifier: calendar.timeZone(at: $0.interval.end).identifier, stages: $0.stages,
-                             externalID: buckets.first?.sourceID.rawValue)
-            }, for: day)
+            guard let estimate = SleepSuggestion.estimate(buckets: buckets, restingHeartRate: known ?? profile.manualRestingHeartRate, window: window,
+                                                          seenAwake: day == today ? seenAwake : nil) else { continue }
+            let session = SleepSession(start: estimate.interval.start, end: estimate.interval.end, origin: .imported, sourceID: .estimatedSleep,
+                                       timeZoneIdentifier: calendar.timeZone(at: estimate.interval.end).identifier, stages: estimate.stages,
+                                       externalID: buckets.first?.sourceID.rawValue)
+            // The readings may have been deleted while this was worked out.
+            if try await !database.save(estimate: session, for: day, revision: revision) { needsAnotherPass = true; wasRefused = true }
         }
-        if looksBack { try await database.setSetting(Self.lookedBack, true) }
+        if looksBack, !wasRefused { try await database.setSetting(Self.lookedBack, true) }
     }
 
     /// Gathers one day's measurements, resolving overlapping sources first.

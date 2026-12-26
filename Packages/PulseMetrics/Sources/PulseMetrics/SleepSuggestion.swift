@@ -52,9 +52,11 @@ public enum SleepSuggestion {
     /// - Parameter seenAwake: When the user last had the app open.
     public static func estimate(buckets: [HeartRateBucket], restingHeartRate: Double?, window: Window, seenAwake: Date? = nil) -> Estimate? {
         let usable = buckets.filter(\.usable)
-        let parts = calmStretches(usable, restingHeartRate: restingHeartRate).filter { $0.duration >= shortestPart }
+        let parts = calmStretches(usable, restingHeartRate: restingHeartRate, needsReadings: true).filter { $0.duration >= shortestPart }
+        // Midnight belongs to the next day.
+        func isInWakeDay(_ date: Date) -> Bool { window.wakeDay.start <= date && date < window.wakeDay.end }
         let nights = parts.filter { part in
-            part.duration >= shortestNight && window.wakeDay.contains(part.end)
+            part.duration >= shortestNight && isInWakeDay(part.end)
                 && (part.intersection(with: window.usual)?.duration ?? 0) >= part.duration / 2
         }
         guard let main = nights.longest, var first = parts.firstIndex(of: main) else { return nil }
@@ -69,7 +71,7 @@ public enum SleepSuggestion {
         }
         let isAwake = recorded(interval.end, interval.end.addingTimeInterval(3600)) >= 30 * 60
             || seenAwake.map { (-300...3600).contains($0.timeIntervalSince(interval.end)) } == true
-        guard isAwake, window.wakeDay.contains(interval.end),
+        guard isAwake, isInWakeDay(interval.end),
               recorded(interval.start.addingTimeInterval(-1800), interval.start) >= 5 * 60,
               recorded(interval.start, interval.end) >= 0.75 * interval.duration else { return nil }
 
@@ -83,7 +85,8 @@ public enum SleepSuggestion {
         return Estimate(interval: interval, stages: stages)
     }
 
-    private static func calmStretches(_ usable: [HeartRateBucket], restingHeartRate: Double?) -> [DateInterval] {
+    /// - Parameter needsReadings: Minutes without a reading count against an edge. Otherwise only the readings there are count.
+    private static func calmStretches(_ usable: [HeartRateBucket], restingHeartRate: Double?, needsReadings: Bool = false) -> [DateInterval] {
         guard usable.count >= 180 else { return [] }
         let smooth = usable.indices.map { index -> Double in
             // Eleven minutes, but only neighbours that really are close in time.
@@ -107,7 +110,10 @@ public enum SleepSuggestion {
                 guard smooth[index] <= limit else { return false }
                 let next = stride(from: index, through: last, by: step)
                     .prefix { abs(usable[$0].start.timeIntervalSince(usable[index].start)) < 2700 }
-                return Double(next.count { smooth[$0] <= limit }) >= mostly * Double(next.count)
+                let calm = next.filter { smooth[$0] <= limit }
+                guard needsReadings else { return Double(calm.count) >= mostly * Double(next.count) }
+                let span = abs(usable[last].start.timeIntervalSince(usable[index].start)) + usable[index].duration
+                return calm.reduce(0) { $0 + usable[$1].duration } >= mostly * min(2700, span)
             }
         }
 

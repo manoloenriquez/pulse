@@ -214,7 +214,7 @@ looks like sleep. It gives times, never stages. `SleepSuggestion` holds it, `Rol
   over eleven minutes. Fewer than 180 minutes give nothing.
 - Calm means at most 1.17 × the lower of the tenth percentile in that window and the usual resting heart rate, if known.
   A stretch ends after more than 25 restless or unrecorded minutes in a row, and needs at least 75% calm minutes.
-- Each edge of a stretch moves inwards to the first calm minute followed by 45 minutes of which 75% are calm, so that a quiet moment
+- Each edge of a stretch moves inwards to the first calm minute followed by 45 minutes of which 75% are calm and recorded, so that a quiet moment
   after getting up does not count. For the edges, calm also means below the middle between the medians of the stretch and of all
   other minutes in the window, but at least 1.05 × the median of the stretch.
 - The night is the longest stretch of at least three hours that ends on that calendar day and lies at least half between 10 hours
@@ -225,8 +225,8 @@ looks like sleep. It gives times, never stages. `SleepSuggestion` holds it, `Rol
   falling asleep and waking up were both seen, and at least 75% of the night itself. Having the app open from 5 minutes before to
   60 minutes after its end replaces the 30 minutes. If one of these is missing, the longest stretch is only offered under Add sleep.
 - Looked for in the last seven days, not before three hours ahead of the usual wake time, and replaced when it moves by five minutes or more.
-- Never ranked. Any source that recorded at least 90 minutes of sleep for that day, however late it arrives, removes it. An entry by
-  the user hides it. Time in bed without sleep does not count as a recording. An estimate the user removes does not come back.
+- Never ranked. At least 90 minutes of sleep that ended on that calendar day or overlap it, recorded by any source or entered by the
+  user, take its place, at whatever hours and however late they arrive. Naps and time in bed without sleep do not. An estimate the user removes does not come back.
 
 `SleepEstimateRuleTests` checks each condition and compares simulated nights: half of all times are within 20 minutes, 90% within 60. Simulated nights prove the arithmetic, not the accuracy on a person. `SleepEstimateTests` follows one from readings to scores.
 

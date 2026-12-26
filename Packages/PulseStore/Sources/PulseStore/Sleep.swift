@@ -42,39 +42,32 @@ extension PulseDatabase {
         }
     }
 
-    /// Keeps the estimate of one night up to date. `nil` means there is none now, which leaves an earlier one in place: readings
-    /// that end after waking say nothing against it. Only sleep that was measured or entered takes it away, and the user.
-    public func update(estimate: SleepSession?, for day: LocalDay) async throws {
+    /// Grows with every change to the measurements. Lets a result be refused if they changed since they were read.
+    public func revision() async throws -> Int64 {
+        try await writer.read { try Int64.fetchOne($0, sql: "SELECT value FROM revision") ?? 0 }
+    }
+
+    /// Stores the estimate of one night, or keeps the one that is there if it is practically the same. Nothing here deletes one:
+    /// readings that end after waking say nothing against it, and sleep that was recorded or entered hides it, see `resolvedSleep`.
+    /// - Returns: `false` if the measurements changed since `revision`. Then it has to be worked out again.
+    public func save(estimate: SleepSession, for day: LocalDay, revision: Int64) async throws -> Bool {
         try await write([.sleep]) { tx in
             let id = estimateID(day), db = tx.db
-            let stored: SleepSession? = try db.records("SELECT payload FROM sleep_session WHERE id=?", [id.uuidString]).first
             tx.domains = []
-            guard estimate != nil || stored != nil else { return }
-            let priority = try db.setting(.sourcePriority), calendar = try db.timeline()
-            // Everything that could be this night, wherever it was recorded.
-            let around = DateInterval(start: calendar.calendarStart(of: day - 1), end: calendar.calendarStart(of: day + 2))
-            let others = try db.sleep(around, ending: false).filter { session in
-                !session.isEstimated && !session.isNap && priority.allows(session)
-                    && (session.asleepDuration ?? 0) >= DayStarts.shortestNight
-                    && (calendar.calendarDay(for: session.end) == day || (estimate ?? stored).map { $0.interval.overlaps(session) } == true)
-            }
-            if !others.isEmpty {
-                // An own entry hides the estimate as long as it exists. Anything else replaces it.
-                guard stored != nil, others.contains(where: { !$0.isUserEdited }) else { return }
-                tx.domains = [.sleep]
-                try tx.markSleep(id.uuidString)
-                try db.execute(sql: "DELETE FROM sleep_session WHERE id=?", arguments: [id.uuidString])
-                return
-            }
-            guard var session = estimate, priority.allows(session), !(try db.setting(.dismissedEstimates).contains(day.ordinal)) else { return }
-            session = SleepSession(id: id, start: session.start, end: session.end, origin: .imported, sourceID: .estimatedSleep,
-                                   timeZoneIdentifier: session.timeZoneIdentifier, stages: session.stages, externalID: session.externalID)
+            guard try Int64.fetchOne(db, sql: "SELECT value FROM revision") == revision else { return false }
+            let priority = try db.setting(.sourcePriority)
+            guard priority.allows(estimate), try !db.setting(.dismissedEstimates).contains(day.ordinal),
+                  try !db.hasNight(insteadOf: estimate, priority, db.timeline()) else { return true }
+            let session = SleepSession(id: id, start: estimate.start, end: estimate.end, origin: .imported, sourceID: .estimatedSleep,
+                                       timeZoneIdentifier: estimate.timeZoneIdentifier, stages: estimate.stages, externalID: estimate.externalID)
             // Every new reading moves the times a little. Not worth calculating two days again for.
+            let stored: SleepSession? = try db.records("SELECT payload FROM sleep_session WHERE id=?", [id.uuidString]).first
             if let stored, stored.externalID == session.externalID, abs(stored.start.timeIntervalSince(session.start)) < 300,
                abs(stored.end.timeIntervalSince(session.end)) < 300,
-               abs((stored.asleepDuration ?? 0) - (session.asleepDuration ?? 0)) < 300 { return }
+               abs((stored.asleepDuration ?? 0) - (session.asleepDuration ?? 0)) < 300 { return true }
             tx.domains = [.sleep]
             try tx.saveSleep(session, generated: true)
+            return true
         }
     }
 
@@ -98,10 +91,6 @@ extension SettingKey where Value == [Int] {
 
 private func estimateID(_ day: LocalDay) -> UUID { stableID("pulse.sleep\u{0}\(day.ordinal)") }
 
-private extension DateInterval {
-    func overlaps(_ session: SleepSession) -> Bool { session.start < end && session.end > start }
-}
-
 extension Database {
     /// The start of every recorded night, by the day it ended on.
     func nights() throws -> [LocalDay: Date] {
@@ -123,6 +112,16 @@ extension Database {
         return ending ? sessions : sessions.filter { $0.end > range.start }
     }
 
+    /// Whether a source or the user recorded the night an estimate stands for. Time in bed without sleep does not count.
+    fileprivate func hasNight(insteadOf estimate: SleepSession, _ priority: SourcePriority, _ calendar: TimeZoneTimeline) throws -> Bool {
+        let day = calendar.calendarDay(for: estimate.end)
+        let around = DateInterval(start: min(estimate.start, calendar.calendarStart(of: day)), end: max(estimate.end, calendar.calendarStart(of: day + 1)))
+        return try sleep(around, ending: false).contains { session in
+            !session.isEstimated && !session.isNap && priority.allows(session) && (session.asleepDuration ?? 0) >= DayStarts.shortestNight
+                && (calendar.calendarDay(for: session.end) == day || (session.start < estimate.end && session.end > estimate.start))
+        }
+    }
+
     fileprivate func resolvedSleep(_ interval: DateInterval, _ priority: SourcePriority) throws -> [SleepSession] {
         var range = DateInterval(start: interval.start.addingTimeInterval(-0.001), end: interval.end)
         var sessions: [SleepSession]
@@ -133,14 +132,18 @@ extension Database {
             if start == range.start && end == range.end { break }
             range = DateInterval(start: start, end: end)
         } while true
+        // Never ranked. An estimate only counts on a day for which nothing else has a night, at whatever hours.
+        if sessions.contains(where: \.isEstimated) {
+            let calendar = try timeline()
+            sessions = try sessions.filter { try !$0.isEstimated || !hasNight(insteadOf: $0, priority, calendar) }
+        }
         let ranks = try sleepRanks(priority, sessions.map { $0.sourceID.rawValue })
         // Without a stated preference, a source that measured stages beats one that did not.
         let prefersStages = priority.sleepOrder == nil
-        return clusters(sessions, gap: nil).flatMap { cluster -> [SleepSession] in
-            // Never ranked: an estimate only counts where nothing else recorded sleep. Time in bed alone is not sleep.
-            let measured = cluster.filter { !$0.isEstimated }
-            if measured.count < cluster.count, !measured.contains(where: { $0.asleepDuration != nil }) { return cluster.filter(\.isEstimated) }
-            let group = measured
+        return clusters(sessions, gap: nil).flatMap { group -> [SleepSession] in
+            // What is left beside an estimate is a nap or time in bed.
+            let estimates = group.filter(\.isEstimated)
+            if !estimates.isEmpty { return estimates }
             func key(_ session: SleepSession) -> (Int, Int, Int) {
                 (session.isUserEdited ? 0 : 1, session.hasStages || !prefersStages ? 0 : 1, ranks[session.sourceID.rawValue] ?? .max)
             }

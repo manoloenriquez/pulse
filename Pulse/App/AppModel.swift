@@ -144,13 +144,14 @@ final class AppModel {
 
     func becameActive() async {
         guard let services, phase == .ready else { return }
+        // Also called when the day ends while the iPhone is locked, which says nothing about being awake. Noted before anything
+        // that takes time, because a glance at the app is enough.
+        let seenAwake = UIApplication.shared.applicationState == .active ? services.now() : nil
         if !services.isDemo { try? await services.database.noteTimeZone(.current, at: services.now()) }
         await services.history.refreshClock()
         clockChecks += 1
         await services.health.sync()
-        // Also called when the day ends while the iPhone is locked. That says nothing about being awake.
-        let isInUse = UIApplication.shared.applicationState == .active
-        try? await services.coordinator.refresh(seenAwake: isInUse ? services.now() : nil)
+        try? await services.coordinator.refresh(seenAwake: seenAwake)
         await notifications.reschedule(history: services.history)
     }
 

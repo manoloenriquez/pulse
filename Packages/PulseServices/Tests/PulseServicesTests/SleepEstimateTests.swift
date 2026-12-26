@@ -56,6 +56,18 @@ struct SleepEstimateRuleTests {
         #expect(isClose(estimate([(18, 75), (23, 51), (29, 74), (32, 52), (33.2, 74)], until: 35)?.interval.end, 29))
     }
 
+    @Test func `minutes without readings count against an edge`() {
+        let course: [(Double, Double?)] = [(18, 75), (25, 51), (25.1, nil), (25.5, 51), (32, 72)]
+        #expect(isClose(estimate(course, until: 34)?.interval.start, 25.5), "six calm minutes, then nothing for 24")
+        #expect(isClose(estimate([(18, 75), (25, 51), (31.4, nil), (31.8, 51), (31.9, 72)], until: 34)?.interval.end, 31.4))
+    }
+
+    @Test func `waking up at midnight belongs to the next day`() {
+        // Usually up at nine in the evening. Tuesday 20:00 to Wednesday 00:00.
+        #expect(estimate([(33, 75), (44, 51), (48, nil)], until: 48, wake: 1260, seenAwake: 48) == nil)
+        #expect(estimate([(33, 75), (43, 51), (47, 75)], until: 49, wake: 1260) != nil)
+    }
+
     @Test func `quiet hours at other times are not a night`() {
         #expect(estimate([(18, 52), (23, 75)], until: 36, resting: nil) == nil, "ended the day before")
         #expect(estimate([(31, 75), (33.5, 62), (38, 78)], until: 40, resting: nil) == nil, "a morning at the desk, first day with a sensor")
@@ -173,7 +185,6 @@ struct SleepEstimateTests {
         try await database.importSleep(segments: [measured(26.3, 32.8)])
         #expect(try await night(database)?.sourceID == watch, "even before anything is calculated")
         try await refresh(database, 36)
-        #expect(try await database.sleepSessions(in: DateInterval(start: at(20), end: at(40))).map(\.sourceID) == [watch])
         #expect(try await database.summary(for: tuesday)?.valueSources[.sleepDuration] == watch)
         #expect(try await database.dayTimeline().start(of: tuesday) == at(26.3))
 
@@ -199,6 +210,47 @@ struct SleepEstimateTests {
         _ = try await database.insert(heartRate: heart(34, 35, 72))
         try await refresh(database, 35, isOpen: true)
         #expect(try await night(database) == nil, "removed for good")
+    }
+
+    @Test func `a night at other hours replaces the estimate of that day, also weeks later`() async throws {
+        let database = try await store()
+        _ = try await database.insert(heartRate: heart(33, 34, 72))
+        try await refresh(database, 34)
+        let estimated = try #require(try await night(database))
+        let own = SleepSession(start: at(22), end: at(25.5), origin: .manual, sourceID: .manual, timeZoneIdentifier: zone.identifier, isUserEdited: true)
+        try await database.upsert(sleep: own)
+        try await refresh(database, 34.1)
+        #expect(try await night(database)?.id == own.id)
+        #expect(try await database.sleepIntervals(overlapping: DateInterval(start: at(20), end: at(36))) == [own.interval])
+        try await database.deleteSleep(id: own.id)
+        #expect(try await night(database) == estimated)
+
+        let later = 24.0 * 20
+        try await refresh(database, later)
+        try await database.importSleep(segments: [measured(22, 25.5)])
+        try await refresh(database, later)
+        #expect(try await night(database)?.sourceID == watch)
+        #expect(try await database.summary(for: tuesday)?.valueSources[.sleepDuration] == watch)
+        #expect(try await database.dayTimeline().start(of: tuesday) == at(22))
+        #expect(try await database.dirtyDays().isEmpty)
+    }
+
+    @Test func `a doze that was recorded does not take the place of the night around it`() async throws {
+        let database = try await store()
+        _ = try await database.insert(heartRate: heart(33, 34, 72))
+        try await database.importSleep(segments: [measured(32, 32.7)])
+        try await refresh(database, 34)
+        #expect(try await night(database)?.isEstimated == true)
+    }
+
+    @Test func `readings deleted during the calculation do not come back as a night`() async throws {
+        let database = try await store()
+        _ = try await database.insert(heartRate: heart(33, 34, 72))
+        try await refresh(database, 34)
+        let estimate = try #require(try await night(database)), revision = try await database.revision()
+        try await database.deleteDevice(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!, deleteData: true)
+        #expect(try await !database.save(estimate: estimate, for: tuesday, revision: revision))
+        #expect(try await night(database) == nil)
     }
 
     @Test func `an estimate goes with the heart rate it came from`() async throws {
