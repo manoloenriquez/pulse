@@ -225,10 +225,12 @@ looks like sleep. It gives times, never stages. `SleepSuggestion` holds it, `Rol
   falling asleep and waking up were both seen, and at least 75% of the night itself. Having the app open from 5 minutes before to
   60 minutes after its end replaces the 30 minutes. If one of these is missing, the longest stretch is only offered under Add sleep.
 - Looked for in the last seven days, not before three hours ahead of the usual wake time, and replaced when it moves by five minutes or more.
-- Never ranked. At least 90 minutes of sleep that ended on that calendar day or overlap it, recorded by any source or entered by the
-  user, take its place, at whatever hours and however late they arrive. Naps and time in bed without sleep do not. An estimate the user removes does not come back.
+- Never ranked. At least 90 minutes of sleep recorded by any source, or a night of any length entered by the user, take its place if they
+  end on that calendar day or overlap it, however late they arrive. Naps and time in bed without sleep do not. An estimate the
+  user removes does not come back.
 
-`SleepEstimateRuleTests` checks each condition and compares simulated nights: half of all times are within 20 minutes, 90% within 60. Simulated nights prove the arithmetic, not the accuracy on a person. `SleepEstimateTests` follows one from readings to scores.
+`SleepEstimateRuleTests` checks each condition and compares simulated nights: half of all times are within 20 minutes, 90%
+within 60. Simulated nights prove the arithmetic, not the accuracy on a person. `SleepEstimateTests` follows one from readings to scores.
 
 ## Stress (`stress/1`)
 

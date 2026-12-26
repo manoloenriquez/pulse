@@ -104,7 +104,7 @@ extension Database {
         let sessions: [SleepSession] = try records(
             """
             SELECT s.payload FROM sleep_session s WHERE \(filter) AND
-            (s.edited OR json_extract(s.payload,'$.origin')='manual' OR NOT EXISTS (
+            (s.edited OR s.source='\(SourceID.estimatedSleep.rawValue)' OR json_extract(s.payload,'$.origin')='manual' OR NOT EXISTS (
                 SELECT 1 FROM sleep_session e WHERE e.edited=1 AND e.start<s.end AND e.end>s.start
                 AND e.source NOT IN \(disabledSources)))
             ORDER BY s.start,s.id
@@ -115,9 +115,12 @@ extension Database {
     /// Whether a source or the user recorded the night an estimate stands for. Time in bed without sleep does not count.
     fileprivate func hasNight(insteadOf estimate: SleepSession, _ priority: SourcePriority, _ calendar: TimeZoneTimeline) throws -> Bool {
         let day = calendar.calendarDay(for: estimate.end)
-        let around = DateInterval(start: min(estimate.start, calendar.calendarStart(of: day)), end: max(estimate.end, calendar.calendarStart(of: day + 1)))
+        // A millisecond earlier, because a night can end exactly at midnight.
+        let around = DateInterval(start: min(estimate.start, calendar.calendarStart(of: day).addingTimeInterval(-0.001)), end: max(estimate.end, calendar.calendarStart(of: day + 1)))
         return try sleep(around, ending: false).contains { session in
-            !session.isEstimated && !session.isNap && priority.allows(session) && (session.asleepDuration ?? 0) >= DayStarts.shortestNight
+            !session.isEstimated && !session.isNap && priority.allows(session)
+                // What the user calls a night is one, however short.
+                && (session.asleepDuration ?? 0) >= (session.origin == .manual ? 1 : DayStarts.shortestNight)
                 && (calendar.calendarDay(for: session.end) == day || (session.start < estimate.end && session.end > estimate.start))
         }
     }
@@ -133,23 +136,26 @@ extension Database {
             range = DateInterval(start: start, end: end)
         } while true
         // Never ranked. An estimate only counts on a day for which nothing else has a night, at whatever hours.
-        if sessions.contains(where: \.isEstimated) {
+        var estimates = sessions.filter(\.isEstimated)
+        if !estimates.isEmpty {
             let calendar = try timeline()
-            sessions = try sessions.filter { try !$0.isEstimated || !hasNight(insteadOf: $0, priority, calendar) }
+            estimates = try estimates.filter { try !hasNight(insteadOf: $0, priority, calendar) }
+            sessions.removeAll(where: \.isEstimated)
         }
         let ranks = try sleepRanks(priority, sessions.map { $0.sourceID.rawValue })
         // Without a stated preference, a source that measured stages beats one that did not.
         let prefersStages = priority.sleepOrder == nil
-        return clusters(sessions, gap: nil).flatMap { group -> [SleepSession] in
-            // What is left beside an estimate is a nap or time in bed.
-            let estimates = group.filter(\.isEstimated)
-            if !estimates.isEmpty { return estimates }
+        let recorded = clusters(sessions, gap: nil).flatMap { group -> [SleepSession] in
             func key(_ session: SleepSession) -> (Int, Int, Int) {
                 (session.isUserEdited ? 0 : 1, session.hasStages || !prefersStages ? 0 : 1, ranks[session.sourceID.rawValue] ?? .max)
             }
             let winner = group.min { key($0) < key($1) }?.sourceID
             return group.filter { $0.sourceID == winner }
         }
+        guard !estimates.isEmpty else { return recorded }
+        // Only naps and time in bed can still overlap an estimate, and they are part of it.
+        return (recorded.filter { session in !estimates.contains { $0.start < session.end && $0.end > session.start } } + estimates)
+            .sorted { $0.start < $1.start }
     }
 }
 

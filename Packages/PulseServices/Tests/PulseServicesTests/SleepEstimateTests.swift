@@ -243,6 +243,38 @@ struct SleepEstimateTests {
         #expect(try await night(database)?.isEstimated == true)
     }
 
+    @Test func `a nap the user adds leaves the estimate alone, a short night replaces it`() async throws {
+        let database = try await store()
+        _ = try await database.insert(heartRate: heart(33, 34, 72))
+        try await refresh(database, 34)
+        let nap = SleepSession(start: at(32.5), end: at(33.2), isNap: true, origin: .manual, sourceID: .manual, timeZoneIdentifier: zone.identifier, isUserEdited: true)
+        try await database.upsert(sleep: nap)
+        try await refresh(database, 34)
+        #expect(try await night(database)?.isEstimated == true)
+        #expect(try await database.summary(for: tuesday)?.sleep.value?.napMinutes == 0, "not counted twice")
+        try await database.deleteSleep(id: nap.id)
+        let short = SleepSession(start: at(28), end: at(29), origin: .manual, sourceID: .manual, timeZoneIdentifier: zone.identifier, isUserEdited: true)
+        try await database.upsert(sleep: short)
+        #expect(try await night(database)?.id == short.id)
+    }
+
+    @Test func `nights that touch the day of an estimate`() async throws {
+        let database = try await store()
+        _ = try await database.insert(heartRate: heart(33, 34, 72))
+        try await refresh(database, 34)
+        // Monday's own night, connected to Tuesday's estimate only by hours in bed.
+        try await database.importSleep(segments: [measured(20, 23.5)])
+        let bed = SourceID("healthkit.bed")
+        try await database.upsert(source: DataSource(id: bed, kind: .healthKit, name: "Bed"))
+        try await database.importSleep(segments: [SleepSegment(externalID: "bed", stage: .inBed, start: at(23), end: at(27), sourceID: bed, timeZoneIdentifier: zone.identifier)])
+        let all = try await database.sleepSessions(endingIn: DateInterval(start: at(20), end: at(40)), priority: SourcePriority())
+        #expect(all.map(\.sourceID) == [watch, .estimatedSleep])
+        // Over exactly at midnight, it is Tuesday's night.
+        try await database.importSleep(segments: [measured(20, 24)])
+        let midnight = try await database.sleepSessions(endingIn: DateInterval(start: at(20), end: at(40)), priority: SourcePriority())
+        #expect(midnight.map(\.isEstimated) == [false])
+    }
+
     @Test func `readings deleted during the calculation do not come back as a night`() async throws {
         let database = try await store()
         _ = try await database.insert(heartRate: heart(33, 34, 72))

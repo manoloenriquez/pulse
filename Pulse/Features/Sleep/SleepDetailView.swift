@@ -146,16 +146,25 @@ struct SleepDetailView: View {
     private func trend(_ summary: DailySummary?) -> some View {
         DetailSection(title: "Trend") {
             VStack(alignment: .leading, spacing: Space.m) {
-                Picker("Measure", selection: $trendMetric) {
-                    ForEach([MetricID.sleepDuration, .sleep, .sleepDebt, .sleepConsistency, .sleepEfficiency], id: \.self) {
-                        Text($0 == .sleep ? "Sleep score" : $0.title).tag($0)
+                // A menu picker of its own is too low to tap comfortably.
+                Menu {
+                    Picker("Measure", selection: $trendMetric) {
+                        ForEach([MetricID.sleepDuration, .sleep, .sleepDebt, .sleepConsistency, .sleepEfficiency], id: \.self) { Text(title($0)).tag($0) }
                     }
+                } label: {
+                    HStack(spacing: Space.xs) {
+                        Text(title(trendMetric))
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote).accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Palette.sleep).frame(minHeight: 44).contentShape(.rect)
                 }
-                .pickerStyle(.menu).labelsHidden().tint(Palette.sleep).padding(.leading, -Space.m)
+                .accessibilityLabel("Measure, \(title(trendMetric))")
                 MetricChartSection(metric: trendMetric, day: day, baseline: summary?.baselines[trendMetric]).id(trendMetric)
             }
         }
     }
+
+    private func title(_ metric: MetricID) -> String { metric == .sleep ? "Sleep score" : metric.title }
 
     private var napSection: some View {
         DetailSection(title: "Naps") {

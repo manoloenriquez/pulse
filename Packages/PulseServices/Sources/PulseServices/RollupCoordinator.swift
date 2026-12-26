@@ -17,6 +17,8 @@ public actor RollupCoordinator {
     private var needsAnotherPass = false
     private var isStopped = false
     private var seenAwake: Date?
+    /// Days whose readings changed while their night was worked out. Their marks may be gone by the next pass.
+    private var refusedNights: Set<LocalDay> = []
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     public init(database: PulseDatabase, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -138,8 +140,8 @@ public actor RollupCoordinator {
         let recent = DayRange(endingAt: today, count: Self.estimatedDays)
         // Once for the nights from before this existed. After that only where something changed, and today, which may just have ended.
         let looksBack = try await !database.setting(Self.lookedBack)
-        let changed = Set(try await database.dirtyDays().filter { !$0.isDependent }.flatMap { [$0.day, $0.day + 1] })
-        var wasRefused = false
+        let changed = Set(try await database.dirtyDays().filter { !$0.isDependent }.flatMap { [$0.day, $0.day + 1] }).union(refusedNights)
+        refusedNights = []
         for day in recent.days where looksBack || day == today || changed.contains(day) {
             try Task.checkCancellation()
             if isStopped { throw CancellationError() }
@@ -155,9 +157,10 @@ public actor RollupCoordinator {
                                        timeZoneIdentifier: calendar.timeZone(at: estimate.interval.end).identifier, stages: estimate.stages,
                                        externalID: buckets.first?.sourceID.rawValue)
             // The readings may have been deleted while this was worked out.
-            if try await !database.save(estimate: session, for: day, revision: revision) { needsAnotherPass = true; wasRefused = true }
+            if try await !database.save(estimate: session, for: day, revision: revision) { refusedNights.insert(day) }
         }
-        if looksBack, !wasRefused { try await database.setSetting(Self.lookedBack, true) }
+        if !refusedNights.isEmpty { needsAnotherPass = true }
+        if looksBack, refusedNights.isEmpty { try await database.setSetting(Self.lookedBack, true) }
     }
 
     /// Gathers one day's measurements, resolving overlapping sources first.

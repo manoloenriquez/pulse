@@ -84,6 +84,9 @@ import XCTest
         again.buttons["Remove this estimate"].firstMatch.tap()
         again.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(again.buttons["Add sleep"].waitForExistence(timeout: 30))
+        capture(again, "sleep-removed")
+        // The other tests expect a demo in which nothing is missing.
+        _ = XCUIApplication.pulse(demo: true, reset: true)
     }
 
     func testSleepIsKeptAcrossRelaunchAndDeletedWithEverythingElse() {
